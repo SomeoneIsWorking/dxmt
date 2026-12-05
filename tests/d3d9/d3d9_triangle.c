@@ -1,7 +1,9 @@
 /*
  * d3d9 front end, milestone 1 test: clear the back buffer, draw one
  * pre-transformed triangle, present, read the back buffer back with
- * GetRenderTargetData and check two pixels.
+ * GetRenderTargetData and check two pixels. Then clear the back buffer to
+ * another color without presenting, and read what was presented with
+ * GetFrontBufferData: the same two pixels, at the window's place on screen.
  *
  * Build (stand-alone, not part of the meson build):
  *   i686-w64-mingw32-gcc   -O1 -o d3d9_triangle32.exe d3d9_triangle.c -ld3d9 -lgdi32
@@ -27,6 +29,7 @@
 #define HEIGHT 256
 #define CLEAR_COLOR 0xff2040c0u
 #define TRI_COLOR 0xffe01010u
+#define AFTER_COLOR 0xff10c010u /* drawn after the last Present, never presented */
 
 struct vertex {
   float x, y, z, rhw;
@@ -41,6 +44,22 @@ check(HRESULT hr, const char *what) {
     return 0;
   }
   return 1;
+}
+
+/* Checks the clear color at a corner and the triangle color at its centroid,
+   with the image's top-left at (ox, oy) in the locked surface. */
+static int
+check_pixels(const char *label, const D3DLOCKED_RECT *locked, int ox, int oy, int cx, int cy) {
+  const BYTE *bits = (const BYTE *)locked->pBits;
+  DWORD corner = *(const DWORD *)(bits + (oy + 2) * locked->Pitch + (ox + 2) * 4) & 0x00ffffff;
+  DWORD centroid = *(const DWORD *)(bits + (oy + cy) * locked->Pitch + (ox + cx) * 4) & 0x00ffffff;
+  int corner_ok = corner == (CLEAR_COLOR & 0x00ffffff);
+  int centroid_ok = centroid == (TRI_COLOR & 0x00ffffff);
+  printf("%s corner   (2,2):     0x%06lx expected 0x%06x %s\n", label, (unsigned long)corner,
+         CLEAR_COLOR & 0x00ffffff, corner_ok ? "ok" : "MISMATCH");
+  printf("%s centroid (%d,%d): 0x%06lx expected 0x%06x %s\n", label, cx, cy, (unsigned long)centroid,
+         TRI_COLOR & 0x00ffffff, centroid_ok ? "ok" : "MISMATCH");
+  return corner_ok && centroid_ok;
 }
 
 static void
@@ -61,7 +80,9 @@ main(void) {
   IDirect3D9 *d3d;
   IDirect3DDevice9 *device = NULL;
   IDirect3DVertexBuffer9 *vb = NULL;
-  IDirect3DSurface9 *backbuffer = NULL, *sysmem = NULL;
+  IDirect3DSurface9 *backbuffer = NULL, *sysmem = NULL, *front = NULL;
+  D3DDISPLAYMODE mode;
+  POINT origin = {0, 0};
   D3DADAPTER_IDENTIFIER9 id;
   D3DPRESENT_PARAMETERS pp = {0};
   D3DLOCKED_RECT locked;
@@ -149,25 +170,32 @@ main(void) {
 
   if (!check(IDirect3DSurface9_LockRect(sysmem, &locked, NULL, D3DLOCK_READONLY), "LockRect"))
     goto out;
-  {
-    const BYTE *bits = (const BYTE *)locked.pBits;
-    DWORD corner = *(const DWORD *)(bits + 2 * locked.Pitch + 2 * 4) & 0x00ffffff;
-    DWORD centroid = *(const DWORD *)(bits + cy * locked.Pitch + cx * 4) & 0x00ffffff;
-    DWORD outside = *(const DWORD *)(bits + 40 * locked.Pitch + 40 * 4) & 0x00ffffff;
-    int corner_ok = corner == (CLEAR_COLOR & 0x00ffffff);
-    int centroid_ok = centroid == (TRI_COLOR & 0x00ffffff);
-    printf("corner   (2,2):     0x%06lx expected 0x%06x %s\n", (unsigned long)corner, CLEAR_COLOR & 0x00ffffff,
-           corner_ok ? "ok" : "MISMATCH");
-    printf("centroid (%d,%d): 0x%06lx expected 0x%06x %s\n", cx, cy, (unsigned long)centroid,
-           TRI_COLOR & 0x00ffffff, centroid_ok ? "ok" : "MISMATCH");
-    printf("outside  (40,40):   0x%06lx (clear color expected)\n", (unsigned long)outside);
-    ok = corner_ok && centroid_ok;
-  }
+  ok = check_pixels("back ", &locked, 0, 0, cx, cy);
   IDirect3DSurface9_UnlockRect(sysmem);
+
+  /* After Present: draw something else into the back buffer, then read the front buffer. */
+  if (!check(IDirect3DDevice9_Clear(device, 0, NULL, D3DCLEAR_TARGET, AFTER_COLOR, 1.0f, 0), "Clear after Present"))
+    goto out;
+  if (!check(IDirect3DDevice9_GetDisplayMode(device, 0, &mode), "GetDisplayMode"))
+    goto out;
+  if (!check(IDirect3DDevice9_CreateOffscreenPlainSurface(device, mode.Width, mode.Height, D3DFMT_A8R8G8B8,
+                                                          D3DPOOL_SYSTEMMEM, &front, NULL),
+             "CreateOffscreenPlainSurface (front)"))
+    goto out;
+  if (!check(IDirect3DDevice9_GetFrontBufferData(device, 0, front), "GetFrontBufferData"))
+    goto out;
+  ClientToScreen(hwnd, &origin);
+  printf("display %ux%u, client area at (%ld,%ld)\n", mode.Width, mode.Height, origin.x, origin.y);
+  if (!check(IDirect3DSurface9_LockRect(front, &locked, NULL, D3DLOCK_READONLY), "LockRect (front)"))
+    goto out;
+  ok = check_pixels("front", &locked, origin.x, origin.y, cx, cy) && ok;
+  IDirect3DSurface9_UnlockRect(front);
   result = ok ? 0 : 1;
   printf("%s\n", ok ? "PASS" : "FAIL");
 
 out:
+  if (front)
+    IDirect3DSurface9_Release(front);
   if (sysmem)
     IDirect3DSurface9_Release(sysmem);
   if (backbuffer)
@@ -179,9 +207,10 @@ out:
     printf("device refs left: %lu\n", (unsigned long)IDirect3DDevice9_Release(device));
   }
   printf("d3d9 refs left: %lu\n", (unsigned long)IDirect3D9_Release(d3d));
-  /* No DestroyWindow: on GE-Proton11-12-macos with DXMT 0df86108, destroying a
-     window after its Metal view was released crashes the Cocoa main thread and
-     the process hangs. DXMT's d3d11 does the same. Process exit cleans up. */
+  /* Needs a Wine with SomeoneIsWorking/wine 20952971 (GE-Proton11-12-macos-3):
+     before it, destroying a window whose Metal view was released crashed the
+     Cocoa main thread and the process hung. */
+  DestroyWindow(hwnd);
   printf("done\n");
   fflush(stdout);
   return result;

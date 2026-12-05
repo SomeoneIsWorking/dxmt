@@ -9,7 +9,8 @@ namespace dxmt {
 
 /*
  * The implicit swap chain: one back buffer, windowed, presented through
- * DXMT's Presenter onto a CAMetalLayer attached to the window.
+ * DXMT's Presenter onto a CAMetalLayer attached to the window. Present also
+ * copies the back buffer into front_, which GetFrontBufferData reads.
  */
 class MTLD3D9SwapChain final : public MTLD3D9DeviceChild<IDirect3DSwapChain9Ex> {
 public:
@@ -55,6 +56,7 @@ private:
   WMT::MetalLayer layer_weak_;
   Rc<Presenter> presenter_;
   Com<MTLD3D9Surface, false> backbuffer_;
+  Com<MTLD3D9Surface, false> front_; // what was presented last, copied from the back buffer
   UINT present_count_ = 0;
 };
 

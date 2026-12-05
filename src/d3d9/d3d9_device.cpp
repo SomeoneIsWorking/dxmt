@@ -415,12 +415,26 @@ MTLD3D9Device::GetRenderTargetData(IDirect3DSurface9 *pRenderTarget, IDirect3DSu
 
   D3D9FormatInfo info;
   D3D9LookupFormat(src_desc.Format, info);
-  uint32_t width = src_desc.Width, height = src_desc.Height;
-  uint32_t bytes_per_row = width * info.bytes_per_pixel;
+  return readTexture(
+      src->texture(), src_desc.Width, src_desc.Height, info.bytes_per_pixel,
+      [dst](const uint8_t *rows, uint32_t bytes_per_row) {
+        for (uint32_t y = 0; y < dst->desc().Height; y++)
+          std::memcpy(
+              dst->sysmem() + size_t(y) * dst->sysmemPitch(), rows + size_t(y) * bytes_per_row, bytes_per_row
+          );
+      }
+  );
+}
+
+HRESULT
+MTLD3D9Device::readTexture(
+    const Rc<Texture> &texture, uint32_t width, uint32_t height, uint32_t bytes_per_pixel,
+    const std::function<void(const uint8_t *rows, uint32_t bytes_per_row)> &use
+) {
+  uint32_t bytes_per_row = width * bytes_per_pixel;
   uint32_t bytes_total = bytes_per_row * height;
 
-  // Copy into a CPU-visible buffer on the GPU, wait for it, then copy rows
-  // into the system-memory surface.
+  // Copy into a CPU-visible buffer on the GPU, wait for it, then hand the rows over.
   Rc<Buffer> readback = new Buffer(bytes_total, mtlDevice());
   Flags<BufferAllocationFlag> flags;
 #ifdef __i386__
@@ -430,7 +444,7 @@ MTLD3D9Device::GetRenderTargetData(IDirect3DSurface9 *pRenderTarget, IDirect3DSu
   auto _ = readback->rename(Rc(allocation));
 
   auto &q = queue();
-  q.CurrentChunk()->emitcc([texture = src->texture(), readback, width, height, bytes_per_row,
+  q.CurrentChunk()->emitcc([texture, readback, width, height, bytes_per_row,
                             bytes_total](ArgumentEncodingContext &ctx) {
     ctx.startBlitPass();
     auto src_texture = ctx.access(texture, 0u, 0u, ResourceAccess::Read);
@@ -452,18 +466,18 @@ MTLD3D9Device::GetRenderTargetData(IDirect3DSurface9 *pRenderTarget, IDirect3DSu
 
   auto mapped = reinterpret_cast<const uint8_t *>(allocation->mappedMemory(0));
   if (!mapped) {
-    ERR("d3d9: GetRenderTargetData: read-back buffer isn't CPU visible");
+    ERR("d3d9: read-back buffer isn't CPU visible");
     return D3DERR_DRIVERINTERNALERROR;
   }
-  for (uint32_t y = 0; y < height; y++)
-    std::memcpy(dst->sysmem() + size_t(y) * dst->sysmemPitch(), mapped + size_t(y) * bytes_per_row, bytes_per_row);
+  use(mapped, bytes_per_row);
   return D3D_OK;
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::GetFrontBufferData(UINT iSwapChain, IDirect3DSurface9 *pDestSurface) {
-  D3D9_STUB_LOG();
-  return D3DERR_INVALIDCALL;
+  if (iSwapChain != 0 || !swapchain_)
+    return D3DERR_INVALIDCALL;
+  return swapchain_->GetFrontBufferData(pDestSurface);
 }
 
 HRESULT STDMETHODCALLTYPE

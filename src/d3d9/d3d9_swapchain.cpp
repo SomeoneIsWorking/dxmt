@@ -1,6 +1,7 @@
 #include "d3d9_swapchain.hpp"
 #include "d3d9_device.hpp"
 #include "wsi_window.hpp"
+#include <cstring>
 
 namespace dxmt {
 
@@ -56,6 +57,14 @@ MTLD3D9SwapChain::initialize() {
       )))
     return false;
   backbuffer_ = backbuffer;
+
+  MTLD3D9Surface *front = nullptr;
+  if (FAILED(D3D9CreateGpuSurface(
+          device_, params_.BackBufferWidth, params_.BackBufferHeight, params_.BackBufferFormat,
+          D3DUSAGE_RENDERTARGET, this, &front
+      )))
+    return false;
+  front_ = front;
   return true;
 }
 
@@ -81,6 +90,26 @@ MTLD3D9SwapChain::Present(
   auto &queue = device_->queue();
   auto chunk = queue.CurrentChunk();
   chunk->signal_frame_latency_fence_ = queue.CurrentFrameSeq();
+  // Keep what is presented, for GetFrontBufferData: the app may draw into the back buffer
+  // straight after Present (DISCARD allows it), so it can't be read from there later.
+  chunk->emitcc([backbuffer = backbuffer_->texture(), front = front_->texture(), width = params_.BackBufferWidth,
+                 height = params_.BackBufferHeight](ArgumentEncodingContext &ctx) {
+    ctx.startBlitPass();
+    auto src = ctx.access(backbuffer, 0u, 0u, ResourceAccess::Read);
+    auto dst = ctx.access(front, 0u, 0u, ResourceAccess::Write);
+    auto &cmd = ctx.encodeBlitCommand<wmtcmd_blit_copy_from_texture_to_texture>();
+    cmd.type = WMTBlitCommandCopyFromTextureToTexture;
+    cmd.src = src;
+    cmd.src_slice = 0;
+    cmd.src_level = 0;
+    cmd.src_origin = {0, 0, 0};
+    cmd.src_size = {width, height, 1};
+    cmd.dst = dst;
+    cmd.dst_slice = 0;
+    cmd.dst_level = 0;
+    cmd.dst_origin = {0, 0, 0};
+    ctx.endPass();
+  });
   chunk->emitcc([presenter = presenter_, backbuffer = backbuffer_->texture(),
                  state = presenter_->synchronizeLayerProperties()](ArgumentEncodingContext &ctx) mutable {
     ctx.present(backbuffer, presenter, 0, state.metadata);
@@ -93,8 +122,42 @@ MTLD3D9SwapChain::Present(
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9SwapChain::GetFrontBufferData(IDirect3DSurface9 *pDestSurface) {
-  D3D9_STUB_LOG();
-  return D3DERR_INVALIDCALL;
+  // The destination is an A8R8G8B8 system-memory surface the size of the display; a windowed
+  // swap chain's image lands at its client area's position on screen, clipped to the surface.
+  if (!pDestSurface)
+    return D3DERR_INVALIDCALL;
+  auto dst = static_cast<MTLD3D9Surface *>(pDestSurface);
+  auto &dst_desc = dst->desc();
+  if (dst->texture() || dst_desc.Pool != D3DPOOL_SYSTEMMEM || dst_desc.Format != D3DFMT_A8R8G8B8)
+    return D3DERR_INVALIDCALL;
+  bool opaque = params_.BackBufferFormat == D3DFMT_X8R8G8B8;
+  if (!opaque && params_.BackBufferFormat != D3DFMT_A8R8G8B8) {
+    ERR("d3d9: GetFrontBufferData from a ", params_.BackBufferFormat, " back buffer isn't handled yet");
+    return D3DERR_INVALIDCALL;
+  }
+
+  POINT origin = {0, 0};
+  if (params_.Windowed)
+    ClientToScreen(hwnd_, &origin);
+  return device_->readTexture(
+      front_->texture(), params_.BackBufferWidth, params_.BackBufferHeight, 4,
+      [&](const uint8_t *rows, uint32_t bytes_per_row) {
+        for (uint32_t y = 0; y < params_.BackBufferHeight; y++) {
+          int64_t dst_y = int64_t(origin.y) + y;
+          if (dst_y < 0 || dst_y >= int64_t(dst_desc.Height))
+            continue;
+          for (uint32_t x = 0; x < params_.BackBufferWidth; x++) {
+            int64_t dst_x = int64_t(origin.x) + x;
+            if (dst_x < 0 || dst_x >= int64_t(dst_desc.Width))
+              continue;
+            uint8_t *out = dst->sysmem() + size_t(dst_y) * dst->sysmemPitch() + size_t(dst_x) * 4;
+            std::memcpy(out, rows + size_t(y) * bytes_per_row + size_t(x) * 4, 4);
+            if (opaque)
+              out[3] = 0xff;
+          }
+        }
+      }
+  );
 }
 
 HRESULT STDMETHODCALLTYPE

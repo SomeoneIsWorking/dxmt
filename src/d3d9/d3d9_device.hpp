@@ -9,6 +9,7 @@
 #include "d3d9_surface.hpp"
 #include "d3d9_swapchain.hpp"
 #include "dxmt_device.hpp"
+#include <functional>
 #include <memory>
 
 namespace dxmt {
@@ -40,6 +41,13 @@ public:
 
   /* commits the current command chunk and blocks until the GPU has run it */
   void waitIdle();
+
+  /* Copies level 0, slice 0 of a texture into CPU memory, waits for the GPU, and calls
+     use(rows, bytes_per_row). Fails when the read-back memory isn't CPU visible. */
+  HRESULT readTexture(
+      const Rc<Texture> &texture, uint32_t width, uint32_t height, uint32_t bytes_per_pixel,
+      const std::function<void(const uint8_t *rows, uint32_t bytes_per_row)> &use
+  );
 
   /* IUnknown */
   HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void **ppvObject) override;
