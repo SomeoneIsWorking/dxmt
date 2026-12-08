@@ -3,6 +3,7 @@
  * dlls/wined3d/palette.c, LGPL-2.1-or-later, Copyright 2006 Stefan Dösinger).
  */
 
+#include "ddraw_log.hpp"
 #include "ddraw_palette.hpp"
 #include "ddraw_interface.hpp"
 
@@ -39,65 +40,75 @@ MTLDDrawPalette::~MTLDDrawPalette() {
 
 HRESULT STDMETHODCALLTYPE
 MTLDDrawPalette::QueryInterface(REFIID riid, void **ppvObject) {
-  if (!ppvObject)
-    return E_POINTER;
-  *ppvObject = nullptr;
-  if (riid != __uuidof(IUnknown) && riid != __uuidof(IDirectDrawPalette))
-    return E_NOINTERFACE;
-  AddRef();
-  *ppvObject = static_cast<IDirectDrawPalette *>(this);
-  return S_OK;
+  return DDrawLogged("IDirectDrawPalette", 0, "QueryInterface", this, [&]() -> HRESULT {
+    if (!ppvObject)
+      return E_POINTER;
+    *ppvObject = nullptr;
+    if (riid != __uuidof(IUnknown) && riid != __uuidof(IDirectDrawPalette))
+      return E_NOINTERFACE;
+    AddRef();
+    *ppvObject = static_cast<IDirectDrawPalette *>(this);
+    return S_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDrawPalette::GetCaps(LPDWORD lpdwCaps) {
-  if (!lpdwCaps)
-    return DDERR_INVALIDPARAMS;
-  *lpdwCaps = flags_ | (on_primary_ ? DDPCAPS_PRIMARYSURFACE : 0);
-  return DD_OK;
+  return DDrawLogged("IDirectDrawPalette", 0, "GetCaps", this, [&]() -> HRESULT {
+    if (!lpdwCaps)
+      return DDERR_INVALIDPARAMS;
+    *lpdwCaps = flags_ | (on_primary_ ? DDPCAPS_PRIMARYSURFACE : 0);
+    return DD_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDrawPalette::GetEntries(DWORD dwFlags, DWORD dwBase, DWORD dwNumEntries, LPPALETTEENTRY lpEntries) {
-  if (!lpEntries || dwFlags || dwBase > size_ || dwNumEntries > size_ - dwBase)
-    return DDERR_INVALIDPARAMS;
-  if (flags_ & DDPCAPS_8BITENTRIES) {
-    auto *index = reinterpret_cast<BYTE *>(lpEntries);
+  return DDrawLogged("IDirectDrawPalette", 0, "GetEntries", this, [&]() -> HRESULT {
+    if (!lpEntries || dwFlags || dwBase > size_ || dwNumEntries > size_ - dwBase)
+      return DDERR_INVALIDPARAMS;
+    if (flags_ & DDPCAPS_8BITENTRIES) {
+      auto *index = reinterpret_cast<BYTE *>(lpEntries);
+      for (DWORD i = 0; i < dwNumEntries; i++)
+        index[i] = colors_[dwBase + i].peRed;
+      return DD_OK;
+    }
     for (DWORD i = 0; i < dwNumEntries; i++)
-      index[i] = colors_[dwBase + i].peRed;
+      lpEntries[i] = colors_[dwBase + i];
     return DD_OK;
-  }
-  for (DWORD i = 0; i < dwNumEntries; i++)
-    lpEntries[i] = colors_[dwBase + i];
-  return DD_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDrawPalette::Initialize(LPDIRECTDRAW lpDD, DWORD dwFlags, LPPALETTEENTRY lpDDColorTable) {
-  return DDERR_ALREADYINITIALIZED;
+  return DDrawLogged("IDirectDrawPalette", 0, "Initialize", this, [&]() -> HRESULT {
+    return DDERR_ALREADYINITIALIZED;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDrawPalette::SetEntries(DWORD dwFlags, DWORD dwStartingEntry, DWORD dwCount, LPPALETTEENTRY lpEntries) {
-  if (!lpEntries || dwStartingEntry > size_ || dwCount > size_ - dwStartingEntry)
-    return DDERR_INVALIDPARAMS;
-  if (flags_ & DDPCAPS_8BITENTRIES) {
-    // the entries are indices into the primary's palette, stored where the red byte goes
-    const auto *index = reinterpret_cast<const BYTE *>(lpEntries);
-    for (DWORD i = 0; i < dwCount; i++)
-      colors_[dwStartingEntry + i].peRed = index[i];
-  } else {
-    for (DWORD i = 0; i < dwCount; i++)
-      colors_[dwStartingEntry + i] = lpEntries[i];
-    if (size_ == 256 && !(flags_ & DDPCAPS_ALLOW256)) {
-      colors_[0] = {0, 0, 0, colors_[0].peFlags};
-      colors_[255] = {255, 255, 255, colors_[255].peFlags};
+  return DDrawLogged("IDirectDrawPalette", 0, "SetEntries", this, [&]() -> HRESULT {
+    if (!lpEntries || dwStartingEntry > size_ || dwCount > size_ - dwStartingEntry)
+      return DDERR_INVALIDPARAMS;
+    if (flags_ & DDPCAPS_8BITENTRIES) {
+      // the entries are indices into the primary's palette, stored where the red byte goes
+      const auto *index = reinterpret_cast<const BYTE *>(lpEntries);
+      for (DWORD i = 0; i < dwCount; i++)
+        colors_[dwStartingEntry + i].peRed = index[i];
+    } else {
+      for (DWORD i = 0; i < dwCount; i++)
+        colors_[dwStartingEntry + i] = lpEntries[i];
+      if (size_ == 256 && !(flags_ & DDPCAPS_ALLOW256)) {
+        colors_[0] = {0, 0, 0, colors_[0].peFlags};
+        colors_[255] = {255, 255, 255, colors_[255].peFlags};
+      }
     }
-  }
-  serial_++;
-  if (on_primary_)
-    ddraw_->primaryPaletteChanged();
-  return DD_OK;
+    serial_++;
+    if (on_primary_)
+      ddraw_->primaryPaletteChanged();
+    return DD_OK;
+  });
 }
 
 HRESULT

@@ -3,6 +3,7 @@
  */
 
 #include "ddraw_clipper.hpp"
+#include "ddraw_log.hpp"
 #include "ddraw_interface.hpp"
 #include "ddraw_palette.hpp"
 #include "ddraw_surface.hpp"
@@ -87,11 +88,15 @@ MTLDDraw::presentWindow() const {
 
 void
 MTLDDraw::presentPrimary() {
+  auto skipped = [](const char *why) {
+    if (DDrawTracing())
+      TRACE("ddraw: present skipped: ", why);
+  };
   if (!primary_ || !device_)
-    return;
+    return skipped("no primary surface or device");
   HWND window = presentWindow();
   if (!window || !IsWindow(window))
-    return;
+    return skipped("no window");
 
   RECT source;
   UINT width, height;
@@ -110,10 +115,10 @@ MTLDDraw::presentPrimary() {
     RECT on_screen = {origin.x, origin.y, origin.x + client.right, origin.y + client.bottom};
     RECT bounds = {0, 0, LONG(primary_->desc().dwWidth), LONG(primary_->desc().dwHeight)};
     if (!IntersectRect(&source, &on_screen, &bounds))
-      return;
+      return skipped("the window is off the primary");
   }
   if (!width || !height)
-    return;
+    return skipped("the window has no client area");
 
   auto *chain = present_chain_.ptr();
   if (!chain || present_window_ != window || chain->presentParameters().BackBufferWidth != width ||
@@ -167,6 +172,8 @@ MTLDDraw::presentPrimary() {
   }
   device_->StretchRect(shown, &source, chain->backBuffer(), nullptr, D3DTEXF_POINT);
   chain->Present(nullptr, nullptr, nullptr, nullptr, 0);
+  if (DDrawTracing())
+    TRACE("ddraw: presented ", source.left, ",", source.top, "-", source.right, ",", source.bottom, " to ", window);
 }
 
 } // namespace dxmt

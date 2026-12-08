@@ -5,6 +5,7 @@
  * d3d9 core instead of wined3d.
  */
 
+#include "ddraw_log.hpp"
 #include "com/com_guid.hpp"
 #include "ddraw_interface.hpp"
 #include "ddraw_clipper.hpp"
@@ -111,139 +112,163 @@ MTLDDraw::~MTLDDraw() {
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::QueryInterface(REFIID riid, void **ppvObject) {
-  if (!ppvObject)
-    return E_POINTER;
-  *ppvObject = nullptr;
-  if (riid == __uuidof(IUnknown) || riid == __uuidof(IDirectDraw7))
-    *ppvObject = static_cast<IDirectDraw7 *>(this);
-  else if (riid == __uuidof(IDirectDraw4))
-    *ppvObject = static_cast<IDirectDraw4 *>(this);
-  else if (riid == __uuidof(IDirectDraw2))
-    *ppvObject = static_cast<IDirectDraw2 *>(this);
-  else if (riid == __uuidof(IDirectDraw))
-    *ppvObject = static_cast<IDirectDraw *>(this);
-  else if (riid == __uuidof(d3d7::IDirect3D7))
-    *ppvObject = static_cast<d3d7::IDirect3D7 *>(this);
-  if (!*ppvObject) {
-    WARN("ddraw: QueryInterface for an unknown interface ", str::format(riid));
-    return E_NOINTERFACE;
-  }
-  AddRef();
-  return S_OK;
+  return DDrawLogged("IDirectDraw", 0, "QueryInterface", this, [&]() -> HRESULT {
+    if (!ppvObject)
+      return E_POINTER;
+    *ppvObject = nullptr;
+    if (riid == __uuidof(IUnknown) || riid == __uuidof(IDirectDraw7))
+      *ppvObject = static_cast<IDirectDraw7 *>(this);
+    else if (riid == __uuidof(IDirectDraw4))
+      *ppvObject = static_cast<IDirectDraw4 *>(this);
+    else if (riid == __uuidof(IDirectDraw2))
+      *ppvObject = static_cast<IDirectDraw2 *>(this);
+    else if (riid == __uuidof(IDirectDraw))
+      *ppvObject = static_cast<IDirectDraw *>(this);
+    else if (riid == __uuidof(d3d7::IDirect3D7))
+      *ppvObject = static_cast<d3d7::IDirect3D7 *>(this);
+    if (!*ppvObject) {
+      WARN("ddraw: QueryInterface for an unknown interface ", str::format(riid));
+      return E_NOINTERFACE;
+    }
+    AddRef();
+    return S_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::Compact() {
-  return DD_OK;
+  return DDrawLogged("IDirectDraw", 0, "Compact", this, [&]() -> HRESULT {
+    return DD_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::FlipToGDISurface() {
-  return DD_OK;
+  return DDrawLogged("IDirectDraw", 0, "FlipToGDISurface", this, [&]() -> HRESULT {
+    return DD_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::GetCaps(LPDDCAPS lpDDDriverCaps, LPDDCAPS lpDDHELCaps) {
-  if (!lpDDDriverCaps && !lpDDHELCaps)
-    return DDERR_INVALIDPARAMS;
-  if (lpDDDriverCaps)
-    DDrawFillCaps(lpDDDriverCaps, kVidMem, kVidMem);
-  if (lpDDHELCaps)
-    DDrawFillCaps(lpDDHELCaps, kVidMem, kVidMem);
-  return DD_OK;
+  return DDrawLogged("IDirectDraw", 0, "GetCaps", this, [&]() -> HRESULT {
+    if (!lpDDDriverCaps && !lpDDHELCaps)
+      return DDERR_INVALIDPARAMS;
+    if (lpDDDriverCaps)
+      DDrawFillCaps(lpDDDriverCaps, kVidMem, kVidMem);
+    if (lpDDHELCaps)
+      DDrawFillCaps(lpDDHELCaps, kVidMem, kVidMem);
+    return DD_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::GetFourCCCodes(LPDWORD lpNumCodes, LPDWORD lpCodes) {
-  if (!lpNumCodes)
-    return DDERR_INVALIDPARAMS;
-  if (lpCodes) {
-    DWORD count = std::min<DWORD>(*lpNumCodes, std::size(kFourCCs));
-    std::copy_n(kFourCCs, count, lpCodes);
-  }
-  *lpNumCodes = std::size(kFourCCs);
-  return DD_OK;
+  return DDrawLogged("IDirectDraw", 0, "GetFourCCCodes", this, [&]() -> HRESULT {
+    if (!lpNumCodes)
+      return DDERR_INVALIDPARAMS;
+    if (lpCodes) {
+      DWORD count = std::min<DWORD>(*lpNumCodes, std::size(kFourCCs));
+      std::copy_n(kFourCCs, count, lpCodes);
+    }
+    *lpNumCodes = std::size(kFourCCs);
+    return DD_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::GetMonitorFrequency(LPDWORD lpdwFrequency) {
-  if (!lpdwFrequency)
-    return DDERR_INVALIDPARAMS;
-  *lpdwFrequency = mode_.refresh ? mode_.refresh : 60;
-  return DD_OK;
+  return DDrawLogged("IDirectDraw", 0, "GetMonitorFrequency", this, [&]() -> HRESULT {
+    if (!lpdwFrequency)
+      return DDERR_INVALIDPARAMS;
+    *lpdwFrequency = mode_.refresh ? mode_.refresh : 60;
+    return DD_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::GetScanLine(LPDWORD lpdwScanLine) {
-  if (!lpdwScanLine)
-    return DDERR_INVALIDPARAMS;
-  // a raster of the mode's height plus a vertical blank of 1/20 of it
-  double position = FramePosition(mode_.refresh);
-  DWORD lines = mode_.height + mode_.height / 20;
-  DWORD line = DWORD((position - double(int64_t(position))) * lines);
-  if (line >= mode_.height) {
-    *lpdwScanLine = 0;
-    return DDERR_VERTICALBLANKINPROGRESS;
-  }
-  *lpdwScanLine = line;
-  return DD_OK;
+  return DDrawLogged("IDirectDraw", 0, "GetScanLine", this, [&]() -> HRESULT {
+    if (!lpdwScanLine)
+      return DDERR_INVALIDPARAMS;
+    // a raster of the mode's height plus a vertical blank of 1/20 of it
+    double position = FramePosition(mode_.refresh);
+    DWORD lines = mode_.height + mode_.height / 20;
+    DWORD line = DWORD((position - double(int64_t(position))) * lines);
+    if (line >= mode_.height) {
+      *lpdwScanLine = 0;
+      return DDERR_VERTICALBLANKINPROGRESS;
+    }
+    *lpdwScanLine = line;
+    return DD_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::GetVerticalBlankStatus(WINBOOL *lpbIsInVB) {
-  if (!lpbIsInVB)
-    return DDERR_INVALIDPARAMS;
-  // alternates, so a loop waiting for either edge ends
-  *lpbIsInVB = (vblank_toggle_++ & 1) ? TRUE : FALSE;
-  return DD_OK;
+  return DDrawLogged("IDirectDraw", 0, "GetVerticalBlankStatus", this, [&]() -> HRESULT {
+    if (!lpbIsInVB)
+      return DDERR_INVALIDPARAMS;
+    // alternates, so a loop waiting for either edge ends
+    *lpbIsInVB = (vblank_toggle_++ & 1) ? TRUE : FALSE;
+    return DD_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::Initialize(GUID *lpGUID) {
-  if (initialized_)
-    return DDERR_ALREADYINITIALIZED;
-  initialized_ = true;
-  return DD_OK;
+  return DDrawLogged("IDirectDraw", 0, "Initialize", this, [&]() -> HRESULT {
+    if (initialized_)
+      return DDERR_ALREADYINITIALIZED;
+    initialized_ = true;
+    return DD_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::WaitForVerticalBlank(DWORD dwFlags, HANDLE hEvent) {
-  if (dwFlags & DDWAITVB_BLOCKBEGINEVENT)
-    return DDERR_UNSUPPORTED;
-  double position = FramePosition(mode_.refresh);
-  double rest = 1.0 - (position - double(int64_t(position)));
-  Sleep(DWORD(rest * 1000.0 / double(mode_.refresh ? mode_.refresh : 60)));
-  return DD_OK;
+  return DDrawLogged("IDirectDraw", 0, "WaitForVerticalBlank", this, [&]() -> HRESULT {
+    if (dwFlags & DDWAITVB_BLOCKBEGINEVENT)
+      return DDERR_UNSUPPORTED;
+    double position = FramePosition(mode_.refresh);
+    double rest = 1.0 - (position - double(int64_t(position)));
+    Sleep(DWORD(rest * 1000.0 / double(mode_.refresh ? mode_.refresh : 60)));
+    return DD_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::SetCooperativeLevel(HWND hWnd, DWORD dwFlags) {
-  const DWORD exclusive = DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN;
-  if ((dwFlags & DDSCL_EXCLUSIVE) && !(dwFlags & DDSCL_FULLSCREEN))
-    return DDERR_INVALIDPARAMS;
-  if ((dwFlags & DDSCL_EXCLUSIVE) && !hWnd)
-    return DDERR_INVALIDPARAMS;
-  if ((dwFlags & DDSCL_NORMAL) && (dwFlags & DDSCL_EXCLUSIVE))
-    return DDERR_INVALIDPARAMS;
-  if (!(dwFlags & (DDSCL_NORMAL | DDSCL_EXCLUSIVE | DDSCL_SETFOCUSWINDOW | DDSCL_SETDEVICEWINDOW)))
-    return DDERR_INVALIDPARAMS;
-  if (dwFlags & (DDSCL_SETFOCUSWINDOW | DDSCL_SETDEVICEWINDOW)) {
-    // a focus or device window alone sets the window and keeps the level
+  if (DDrawTracing())
+    TRACE("ddraw: SetCooperativeLevel window ", hWnd, " flags ", std::hex, dwFlags);
+  return DDrawLogged("IDirectDraw", 0, "SetCooperativeLevel", this, [&]() -> HRESULT {
+    const DWORD exclusive = DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN;
+    if ((dwFlags & DDSCL_EXCLUSIVE) && !(dwFlags & DDSCL_FULLSCREEN))
+      return DDERR_INVALIDPARAMS;
+    if ((dwFlags & DDSCL_EXCLUSIVE) && !hWnd)
+      return DDERR_INVALIDPARAMS;
+    if ((dwFlags & DDSCL_NORMAL) && (dwFlags & DDSCL_EXCLUSIVE))
+      return DDERR_INVALIDPARAMS;
+    if (!(dwFlags & (DDSCL_NORMAL | DDSCL_EXCLUSIVE | DDSCL_SETFOCUSWINDOW | DDSCL_SETDEVICEWINDOW)))
+      return DDERR_INVALIDPARAMS;
+    if (dwFlags & (DDSCL_SETFOCUSWINDOW | DDSCL_SETDEVICEWINDOW)) {
+      // a focus or device window alone sets the window and keeps the level
+      if (hWnd)
+        window_ = hWnd;
+      if (!(dwFlags & (DDSCL_NORMAL | DDSCL_EXCLUSIVE)))
+        return DD_OK;
+    }
+    bool was_exclusive = (level_ & exclusive) == exclusive;
+    bool now_exclusive = (dwFlags & exclusive) == exclusive;
+    if (was_exclusive && !now_exclusive)
+      display_.restoreWindow();
     if (hWnd)
       window_ = hWnd;
-    if (!(dwFlags & (DDSCL_NORMAL | DDSCL_EXCLUSIVE)))
-      return DD_OK;
-  }
-  bool was_exclusive = (level_ & exclusive) == exclusive;
-  bool now_exclusive = (dwFlags & exclusive) == exclusive;
-  if (was_exclusive && !now_exclusive)
-    display_.restoreWindow();
-  if (hWnd)
-    window_ = hWnd;
-  level_ = dwFlags;
-  if (now_exclusive && mode_set_)
-    display_.cover(window_);
-  return DD_OK;
+    level_ = dwFlags;
+    if (now_exclusive && mode_set_)
+      display_.cover(window_);
+    return DD_OK;
+  });
 }
 
 std::vector<DDrawMode>
@@ -259,6 +284,8 @@ MTLDDraw::modes() const {
 
 HRESULT
 MTLDDraw::setMode(const DDrawMode &mode) {
+  if (DDrawTracing())
+    TRACE("ddraw: SetDisplayMode ", mode.width, "x", mode.height, "x", mode.bpp, " ", mode.refresh, " Hz");
   if (mode.bpp != 8 && mode.bpp != 16 && mode.bpp != 32)
     return DDERR_INVALIDMODE;
   auto all = modes();
@@ -279,22 +306,28 @@ MTLDDraw::setMode(const DDrawMode &mode) {
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::SetDisplayMode(DWORD dwWidth, DWORD dwHeight, DWORD dwBPP) {
-  return setMode({dwWidth, dwHeight, dwBPP, 0});
+  return DDrawLogged("IDirectDraw", 0, "SetDisplayMode", this, [&]() -> HRESULT {
+    return setMode({dwWidth, dwHeight, dwBPP, 0});
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::SetDisplayMode(DWORD dwWidth, DWORD dwHeight, DWORD dwBPP, DWORD dwRefreshRate, DWORD dwFlags) {
-  return setMode({dwWidth, dwHeight, dwBPP, dwRefreshRate});
+  return DDrawLogged("IDirectDraw", 0, "SetDisplayMode", this, [&]() -> HRESULT {
+    return setMode({dwWidth, dwHeight, dwBPP, dwRefreshRate});
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::RestoreDisplayMode() {
-  if (!mode_set_)
+  return DDrawLogged("IDirectDraw", 0, "RestoreDisplayMode", this, [&]() -> HRESULT {
+    if (!mode_set_)
+      return DD_OK;
+    display_.restore();
+    mode_ = desktop_;
+    mode_set_ = false;
     return DD_OK;
-  display_.restore();
-  mode_ = desktop_;
-  mode_set_ = false;
-  return DD_OK;
+  });
 }
 
 template <typename Desc>
@@ -318,12 +351,16 @@ MTLDDraw::describeMode(Desc *desc) {
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::GetDisplayMode(LPDDSURFACEDESC lpDDSurfaceDesc) {
-  return describeMode(lpDDSurfaceDesc);
+  return DDrawLogged("IDirectDraw", 0, "GetDisplayMode", this, [&]() -> HRESULT {
+    return describeMode(lpDDSurfaceDesc);
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::GetDisplayMode(LPDDSURFACEDESC2 lpDDSurfaceDesc) {
-  return describeMode(lpDDSurfaceDesc);
+  return DDrawLogged("IDirectDraw", 0, "GetDisplayMode", this, [&]() -> HRESULT {
+    return describeMode(lpDDSurfaceDesc);
+  });
 }
 
 template <typename Desc, typename Callback>
@@ -370,103 +407,127 @@ HRESULT STDMETHODCALLTYPE
 MTLDDraw::EnumDisplayModes(
     DWORD dwFlags, LPDDSURFACEDESC lpDDSurfaceDesc, LPVOID lpContext, LPDDENUMMODESCALLBACK lpEnumModesCallback
 ) {
-  return enumModes(dwFlags, lpDDSurfaceDesc, lpContext, lpEnumModesCallback);
+  return DDrawLogged("IDirectDraw", 0, "EnumDisplayModes", this, [&]() -> HRESULT {
+    return enumModes(dwFlags, lpDDSurfaceDesc, lpContext, lpEnumModesCallback);
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::EnumDisplayModes(
     DWORD dwFlags, LPDDSURFACEDESC2 lpDDSurfaceDesc, LPVOID lpContext, LPDDENUMMODESCALLBACK2 lpEnumModesCallback
 ) {
-  return enumModes(dwFlags, lpDDSurfaceDesc, lpContext, lpEnumModesCallback);
+  return DDrawLogged("IDirectDraw", 0, "EnumDisplayModes", this, [&]() -> HRESULT {
+    return enumModes(dwFlags, lpDDSurfaceDesc, lpContext, lpEnumModesCallback);
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::GetAvailableVidMem(LPDDSCAPS lpDDCaps, LPDWORD lpdwTotal, LPDWORD lpdwFree) {
-  if (!lpdwTotal && !lpdwFree)
-    return DDERR_INVALIDPARAMS;
-  if (lpdwTotal)
-    *lpdwTotal = kVidMem;
-  if (lpdwFree)
-    *lpdwFree = kVidMem;
-  return DD_OK;
+  return DDrawLogged("IDirectDraw", 0, "GetAvailableVidMem", this, [&]() -> HRESULT {
+    if (!lpdwTotal && !lpdwFree)
+      return DDERR_INVALIDPARAMS;
+    if (lpdwTotal)
+      *lpdwTotal = kVidMem;
+    if (lpdwFree)
+      *lpdwFree = kVidMem;
+    return DD_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::GetAvailableVidMem(LPDDSCAPS2 lpDDCaps, LPDWORD lpdwTotal, LPDWORD lpdwFree) {
-  return GetAvailableVidMem(reinterpret_cast<LPDDSCAPS>(lpDDCaps), lpdwTotal, lpdwFree);
+  return DDrawLogged("IDirectDraw", 0, "GetAvailableVidMem", this, [&]() -> HRESULT {
+    return GetAvailableVidMem(reinterpret_cast<LPDDSCAPS>(lpDDCaps), lpdwTotal, lpdwFree);
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::RestoreAllSurfaces() {
-  return DD_OK;
+  return DDrawLogged("IDirectDraw", 0, "RestoreAllSurfaces", this, [&]() -> HRESULT {
+    return DD_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::TestCooperativeLevel() {
-  return DD_OK;
+  return DDrawLogged("IDirectDraw", 0, "TestCooperativeLevel", this, [&]() -> HRESULT {
+    return DD_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::GetDeviceIdentifier(LPDDDEVICEIDENTIFIER pDDDI, DWORD dwFlags) {
-  if (!pDDDI)
-    return DDERR_INVALIDPARAMS;
-  DDDEVICEIDENTIFIER2 id2 = {};
-  HRESULT hr = GetDeviceIdentifier(&id2, dwFlags);
-  if (FAILED(hr))
-    return hr;
-  std::memcpy(pDDDI, &id2, sizeof(*pDDDI));
-  return DD_OK;
+  return DDrawLogged("IDirectDraw", 0, "GetDeviceIdentifier", this, [&]() -> HRESULT {
+    if (!pDDDI)
+      return DDERR_INVALIDPARAMS;
+    DDDEVICEIDENTIFIER2 id2 = {};
+    HRESULT hr = GetDeviceIdentifier(&id2, dwFlags);
+    if (FAILED(hr))
+      return hr;
+    std::memcpy(pDDDI, &id2, sizeof(*pDDDI));
+    return DD_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::GetDeviceIdentifier(LPDDDEVICEIDENTIFIER2 pDDDI, DWORD dwFlags) {
-  if (!pDDDI)
-    return DDERR_INVALIDPARAMS;
-  D3DADAPTER_IDENTIFIER9 adapter = {};
-  d3d9_->GetAdapterIdentifier(0, 0, &adapter);
-  std::memset(pDDDI, 0, sizeof(*pDDDI));
-  // both structures hold MAX_DEVICE_IDENTIFIER_STRING characters
-  static_assert(sizeof(pDDDI->szDriver) == sizeof(adapter.Driver));
-  static_assert(sizeof(pDDDI->szDescription) == sizeof(adapter.Description));
-  std::memcpy(pDDDI->szDriver, adapter.Driver, sizeof(adapter.Driver));
-  std::memcpy(pDDDI->szDescription, adapter.Description, sizeof(adapter.Description));
-  pDDDI->liDriverVersion = adapter.DriverVersion;
-  pDDDI->dwVendorId = adapter.VendorId;
-  pDDDI->dwDeviceId = adapter.DeviceId;
-  pDDDI->dwSubSysId = adapter.SubSysId;
-  pDDDI->dwRevision = adapter.Revision;
-  pDDDI->guidDeviceIdentifier = adapter.DeviceIdentifier;
-  pDDDI->dwWHQLLevel = adapter.WHQLLevel;
-  return DD_OK;
+  return DDrawLogged("IDirectDraw", 0, "GetDeviceIdentifier", this, [&]() -> HRESULT {
+    if (!pDDDI)
+      return DDERR_INVALIDPARAMS;
+    D3DADAPTER_IDENTIFIER9 adapter = {};
+    d3d9_->GetAdapterIdentifier(0, 0, &adapter);
+    std::memset(pDDDI, 0, sizeof(*pDDDI));
+    // both structures hold MAX_DEVICE_IDENTIFIER_STRING characters
+    static_assert(sizeof(pDDDI->szDriver) == sizeof(adapter.Driver));
+    static_assert(sizeof(pDDDI->szDescription) == sizeof(adapter.Description));
+    std::memcpy(pDDDI->szDriver, adapter.Driver, sizeof(adapter.Driver));
+    std::memcpy(pDDDI->szDescription, adapter.Description, sizeof(adapter.Description));
+    pDDDI->liDriverVersion = adapter.DriverVersion;
+    pDDDI->dwVendorId = adapter.VendorId;
+    pDDDI->dwDeviceId = adapter.DeviceId;
+    pDDDI->dwSubSysId = adapter.SubSysId;
+    pDDDI->dwRevision = adapter.Revision;
+    pDDDI->guidDeviceIdentifier = adapter.DeviceIdentifier;
+    pDDDI->dwWHQLLevel = adapter.WHQLLevel;
+    return DD_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::StartModeTest(LPSIZE pModes, DWORD dwNumModes, DWORD dwFlags) {
-  // every mode is emulated on the display's own: none needs the user to confirm it
-  return DDERR_TESTFINISHED;
+  return DDrawLogged("IDirectDraw", 0, "StartModeTest", this, [&]() -> HRESULT {
+    // every mode is emulated on the display's own: none needs the user to confirm it
+    return DDERR_TESTFINISHED;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::EvaluateMode(DWORD dwFlags, DWORD *pTimeout) {
-  return DDERR_TESTFINISHED;
+  return DDrawLogged("IDirectDraw", 0, "EvaluateMode", this, [&]() -> HRESULT {
+    return DDERR_TESTFINISHED;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::CreateClipper(DWORD dwFlags, LPDIRECTDRAWCLIPPER *lplpDDClipper, IUnknown *pUnkOuter) {
-  if (pUnkOuter)
-    return CLASS_E_NOAGGREGATION;
-  return DDrawCreateClipper(dwFlags, lplpDDClipper, true);
+  return DDrawLogged("IDirectDraw", 0, "CreateClipper", this, [&]() -> HRESULT {
+    if (pUnkOuter)
+      return CLASS_E_NOAGGREGATION;
+    return DDrawCreateClipper(dwFlags, lplpDDClipper, true);
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::CreatePalette(
     DWORD dwFlags, LPPALETTEENTRY lpColorTable, LPDIRECTDRAWPALETTE *lplpDDPalette, IUnknown *pUnkOuter
 ) {
-  if (pUnkOuter)
-    return CLASS_E_NOAGGREGATION;
-  if (!level_)
-    return DDERR_NOCOOPERATIVELEVELSET;
-  return DDrawCreatePalette(this, dwFlags, lpColorTable, lplpDDPalette);
+  return DDrawLogged("IDirectDraw", 0, "CreatePalette", this, [&]() -> HRESULT {
+    if (pUnkOuter)
+      return CLASS_E_NOAGGREGATION;
+    if (!level_)
+      return DDERR_NOCOOPERATIVELEVELSET;
+    return DDrawCreatePalette(this, dwFlags, lpColorTable, lplpDDPalette);
+  });
 }
 
 namespace {
@@ -487,6 +548,13 @@ CreateSurfaceAs(MTLDDraw *ddraw, Desc *desc, int version, void **out, IUnknown *
     DDrawDescToDesc2(*desc, desc2);
   else
     desc2 = *desc;
+  if (DDrawTracing())
+    TRACE(
+        "ddraw: CreateSurface", version, " flags ", std::hex, desc2.dwFlags, " caps ", desc2.ddsCaps.dwCaps, " caps2 ",
+        desc2.ddsCaps.dwCaps2, std::dec, " ", desc2.dwWidth, "x", desc2.dwHeight, " back buffers ",
+        desc2.dwBackBufferCount, " bpp ", desc2.ddpfPixelFormat.dwRGBBitCount, " pf flags ", std::hex,
+        desc2.ddpfPixelFormat.dwFlags, " fourcc ", desc2.ddpfPixelFormat.dwFourCC
+    );
   MTLDDrawSurface *surface = nullptr;
   HRESULT hr = MTLDDrawSurface::create(ddraw, desc2, &surface);
   if (FAILED(hr))
@@ -500,35 +568,47 @@ CreateSurfaceAs(MTLDDraw *ddraw, Desc *desc, int version, void **out, IUnknown *
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::CreateSurface(LPDDSURFACEDESC lpDDSurfaceDesc, LPDIRECTDRAWSURFACE *lplpDDSurface, IUnknown *pUnkOuter) {
-  return CreateSurfaceAs(this, lpDDSurfaceDesc, 1, reinterpret_cast<void **>(lplpDDSurface), pUnkOuter);
+  return DDrawLogged("IDirectDraw", 0, "CreateSurface", this, [&]() -> HRESULT {
+    return CreateSurfaceAs(this, lpDDSurfaceDesc, 1, reinterpret_cast<void **>(lplpDDSurface), pUnkOuter);
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::CreateSurface(LPDDSURFACEDESC2 lpDDSurfaceDesc, LPDIRECTDRAWSURFACE4 *lplpDDSurface, IUnknown *pUnkOuter) {
-  return CreateSurfaceAs(this, lpDDSurfaceDesc, 4, reinterpret_cast<void **>(lplpDDSurface), pUnkOuter);
+  return DDrawLogged("IDirectDraw", 0, "CreateSurface", this, [&]() -> HRESULT {
+    return CreateSurfaceAs(this, lpDDSurfaceDesc, 4, reinterpret_cast<void **>(lplpDDSurface), pUnkOuter);
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::CreateSurface(LPDDSURFACEDESC2 lpDDSurfaceDesc, LPDIRECTDRAWSURFACE7 *lplpDDSurface, IUnknown *pUnkOuter) {
-  return CreateSurfaceAs(this, lpDDSurfaceDesc, 7, reinterpret_cast<void **>(lplpDDSurface), pUnkOuter);
+  return DDrawLogged("IDirectDraw", 0, "CreateSurface", this, [&]() -> HRESULT {
+    return CreateSurfaceAs(this, lpDDSurfaceDesc, 7, reinterpret_cast<void **>(lplpDDSurface), pUnkOuter);
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::DuplicateSurface(LPDIRECTDRAWSURFACE lpDDSurface, LPDIRECTDRAWSURFACE *lplpDupDDSurface) {
-  ERR("ddraw: DuplicateSurface isn't handled");
-  return DDERR_UNSUPPORTED;
+  return DDrawLogged("IDirectDraw", 0, "DuplicateSurface", this, [&]() -> HRESULT {
+    ERR("ddraw: DuplicateSurface isn't handled");
+    return DDERR_UNSUPPORTED;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::DuplicateSurface(LPDIRECTDRAWSURFACE4 lpDDSurface, LPDIRECTDRAWSURFACE4 *lplpDupDDSurface) {
-  ERR("ddraw: DuplicateSurface isn't handled");
-  return DDERR_UNSUPPORTED;
+  return DDrawLogged("IDirectDraw", 0, "DuplicateSurface", this, [&]() -> HRESULT {
+    ERR("ddraw: DuplicateSurface isn't handled");
+    return DDERR_UNSUPPORTED;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::DuplicateSurface(LPDIRECTDRAWSURFACE7 lpDDSurface, LPDIRECTDRAWSURFACE7 *lplpDupDDSurface) {
-  ERR("ddraw: DuplicateSurface isn't handled");
-  return DDERR_UNSUPPORTED;
+  return DDrawLogged("IDirectDraw", 0, "DuplicateSurface", this, [&]() -> HRESULT {
+    ERR("ddraw: DuplicateSurface isn't handled");
+    return DDERR_UNSUPPORTED;
+  });
 }
 
 namespace {
@@ -592,21 +672,27 @@ HRESULT STDMETHODCALLTYPE
 MTLDDraw::EnumSurfaces(
     DWORD dwFlags, LPDDSURFACEDESC lpDDSD, LPVOID lpContext, LPDDENUMSURFACESCALLBACK lpEnumSurfacesCallback
 ) {
-  return enumSurfaces(dwFlags, lpDDSD, lpContext, lpEnumSurfacesCallback, 1);
+  return DDrawLogged("IDirectDraw", 0, "EnumSurfaces", this, [&]() -> HRESULT {
+    return enumSurfaces(dwFlags, lpDDSD, lpContext, lpEnumSurfacesCallback, 1);
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::EnumSurfaces(
     DWORD dwFlags, LPDDSURFACEDESC2 lpDDSD, LPVOID lpContext, LPDDENUMSURFACESCALLBACK2 lpEnumSurfacesCallback
 ) {
-  return enumSurfaces(dwFlags, lpDDSD, lpContext, lpEnumSurfacesCallback, 4);
+  return DDrawLogged("IDirectDraw", 0, "EnumSurfaces", this, [&]() -> HRESULT {
+    return enumSurfaces(dwFlags, lpDDSD, lpContext, lpEnumSurfacesCallback, 4);
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::EnumSurfaces(
     DWORD dwFlags, LPDDSURFACEDESC2 lpDDSD, LPVOID lpContext, LPDDENUMSURFACESCALLBACK7 lpEnumSurfacesCallback
 ) {
-  return enumSurfaces(dwFlags, lpDDSD, lpContext, lpEnumSurfacesCallback, 7);
+  return DDrawLogged("IDirectDraw", 0, "EnumSurfaces", this, [&]() -> HRESULT {
+    return enumSurfaces(dwFlags, lpDDSD, lpContext, lpEnumSurfacesCallback, 7);
+  });
 }
 
 HRESULT
@@ -622,35 +708,45 @@ MTLDDraw::gdiSurface(int version, void **out) {
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::GetGDISurface(LPDIRECTDRAWSURFACE *lplpGDIDDSurface) {
-  return gdiSurface(1, reinterpret_cast<void **>(lplpGDIDDSurface));
+  return DDrawLogged("IDirectDraw", 0, "GetGDISurface", this, [&]() -> HRESULT {
+    return gdiSurface(1, reinterpret_cast<void **>(lplpGDIDDSurface));
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::GetGDISurface(LPDIRECTDRAWSURFACE4 *lplpGDIDDSurface) {
-  return gdiSurface(4, reinterpret_cast<void **>(lplpGDIDDSurface));
+  return DDrawLogged("IDirectDraw", 0, "GetGDISurface", this, [&]() -> HRESULT {
+    return gdiSurface(4, reinterpret_cast<void **>(lplpGDIDDSurface));
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::GetGDISurface(LPDIRECTDRAWSURFACE7 *lplpGDIDDSurface) {
-  return gdiSurface(7, reinterpret_cast<void **>(lplpGDIDDSurface));
+  return DDrawLogged("IDirectDraw", 0, "GetGDISurface", this, [&]() -> HRESULT {
+    return gdiSurface(7, reinterpret_cast<void **>(lplpGDIDDSurface));
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::GetSurfaceFromDC(HDC hdc, LPDIRECTDRAWSURFACE4 *pSurf) {
-  return DDrawSurfaceFromDC(hdc, pSurf);
+  return DDrawLogged("IDirectDraw", 0, "GetSurfaceFromDC", this, [&]() -> HRESULT {
+    return DDrawSurfaceFromDC(hdc, pSurf);
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::GetSurfaceFromDC(HDC hdc, LPDIRECTDRAWSURFACE7 *pSurf) {
-  if (!pSurf)
-    return DDERR_INVALIDPARAMS;
-  IDirectDrawSurface4 *surface4 = nullptr;
-  HRESULT hr = DDrawSurfaceFromDC(hdc, &surface4);
-  if (FAILED(hr))
+  return DDrawLogged("IDirectDraw", 0, "GetSurfaceFromDC", this, [&]() -> HRESULT {
+    if (!pSurf)
+      return DDERR_INVALIDPARAMS;
+    IDirectDrawSurface4 *surface4 = nullptr;
+    HRESULT hr = DDrawSurfaceFromDC(hdc, &surface4);
+    if (FAILED(hr))
+      return hr;
+    hr = surface4->QueryInterface(__uuidof(IDirectDrawSurface7), reinterpret_cast<void **>(pSurf));
+    surface4->Release();
     return hr;
-  hr = surface4->QueryInterface(__uuidof(IDirectDrawSurface7), reinterpret_cast<void **>(pSurf));
-  surface4->Release();
-  return hr;
+  });
 }
 
 HRESULT

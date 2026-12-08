@@ -639,10 +639,14 @@ MTLDDrawSurface::blt(const RECT *dst_rect_in, MTLDDrawSurface *src, const RECT *
       return DD_OK;
     dst_rect = on_screen;
   }
-  if (!RectInside(dst_rect, desc_.dwWidth, desc_.dwHeight))
+  if (!RectInside(dst_rect, desc_.dwWidth, desc_.dwHeight) ||
+      (src && !RectInside(src_rect, src->desc_.dwWidth, src->desc_.dwHeight))) {
+    WARN("ddraw: Blt rectangle outside its surface: to ", dst_rect.left, ",", dst_rect.top, "-", dst_rect.right, ",",
+         dst_rect.bottom, " of ", desc_.dwWidth, "x", desc_.dwHeight, " from ", src_rect.left, ",", src_rect.top, "-",
+         src_rect.right, ",", src_rect.bottom, " of ", src ? src->desc_.dwWidth : 0, "x",
+         src ? src->desc_.dwHeight : 0, clipper_ ? ", clipped" : "");
     return DDERR_INVALIDRECT;
-  if (src && !RectInside(src_rect, src->desc_.dwWidth, src->desc_.dwHeight))
-    return DDERR_INVALIDRECT;
+  }
 
   HRESULT hr;
   DDBLTFX fill_fx = {};

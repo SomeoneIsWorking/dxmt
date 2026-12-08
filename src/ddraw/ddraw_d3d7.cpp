@@ -4,7 +4,9 @@
  * TransGaming Technologies, 2006 Stefan Dösinger).
  */
 
+#include "ddraw_log.hpp"
 #include "ddraw_device7.hpp"
+#include "com/com_guid.hpp"
 #include "d3d9_vertex_declaration.hpp"
 #include "ddraw_format.hpp"
 #include "ddraw_interface.hpp"
@@ -107,74 +109,86 @@ D3D7DeviceDesc(MTLD3D9Interface *d3d9, const GUID &type, d3d7::D3DDEVICEDESC7 &d
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::EnumDevices(d3d7::LPD3DENUMDEVICESCALLBACK7 cb, void *ctx) {
-  if (!cb)
-    return DDERR_INVALIDPARAMS;
-  for (auto &type : kDeviceTypes) {
-    d3d7::D3DDEVICEDESC7 desc;
-    D3D7DeviceDesc(d3d9_.ptr(), *type.guid, desc);
-    if (cb(const_cast<char *>(type.description), const_cast<char *>(type.name), &desc, ctx) == DDENUMRET_CANCEL)
-      break;
-  }
-  return D3D_OK;
+  return DDrawLogged("IDirectDraw", 0, "EnumDevices", this, [&]() -> HRESULT {
+    if (!cb)
+      return DDERR_INVALIDPARAMS;
+    for (auto &type : kDeviceTypes) {
+      d3d7::D3DDEVICEDESC7 desc;
+      D3D7DeviceDesc(d3d9_.ptr(), *type.guid, desc);
+      if (cb(const_cast<char *>(type.description), const_cast<char *>(type.name), &desc, ctx) == DDENUMRET_CANCEL)
+        break;
+    }
+    return D3D_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::CreateDevice(REFCLSID rclsid, IDirectDrawSurface7 *surface, d3d7::IDirect3DDevice7 **device) {
-  if (!device)
-    return DDERR_INVALIDPARAMS;
-  *device = nullptr;
-  if (!KnownDeviceType(rclsid))
-    return DDERR_INVALIDPARAMS;
-  auto *target = MTLDDrawSurface::from<7>(surface);
-  if (!target)
-    return DDERR_INVALIDPARAMS;
-  if (!(target->desc().ddsCaps.dwCaps & DDSCAPS_3DDEVICE))
-    return DDERR_INVALIDCAPS;
-  // the device draws in colour; an indexed surface can't be its target
-  if (target->format() == D3DFMT_P8)
-    return DDERR_INVALIDPIXELFORMAT;
-  if (!this->device())
-    return DDERR_NODIRECTDRAWHW;
-  *device = new MTLD3D7Device(this, target, rclsid);
-  return D3D_OK;
+  if (DDrawTracing())
+    TRACE("ddraw: CreateDevice ", str::format(rclsid), " on ", surface);
+  return DDrawLogged("IDirectDraw", 0, "CreateDevice", this, [&]() -> HRESULT {
+    if (!device)
+      return DDERR_INVALIDPARAMS;
+    *device = nullptr;
+    if (!KnownDeviceType(rclsid))
+      return DDERR_INVALIDPARAMS;
+    auto *target = MTLDDrawSurface::from<7>(surface);
+    if (!target)
+      return DDERR_INVALIDPARAMS;
+    if (!(target->desc().ddsCaps.dwCaps & DDSCAPS_3DDEVICE))
+      return DDERR_INVALIDCAPS;
+    // the device draws in colour; an indexed surface can't be its target
+    if (target->format() == D3DFMT_P8)
+      return DDERR_INVALIDPIXELFORMAT;
+    if (!this->device())
+      return DDERR_NODIRECTDRAWHW;
+    *device = new MTLD3D7Device(this, target, rclsid);
+    return D3D_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::CreateVertexBuffer(d3d7::D3DVERTEXBUFFERDESC *desc, d3d7::IDirect3DVertexBuffer7 **buffer, DWORD flags) {
-  if (!desc || !buffer || flags)
-    return DDERR_INVALIDPARAMS;
-  *buffer = nullptr;
-  UINT stride = D3D9FVFStride(desc->dwFVF);
-  if (!stride || !desc->dwNumVertices)
-    return DDERR_INVALIDPARAMS;
-  *buffer = new MTLD3D7VertexBuffer(this, *desc, stride);
-  return D3D_OK;
+  return DDrawLogged("IDirectDraw", 0, "CreateVertexBuffer", this, [&]() -> HRESULT {
+    if (!desc || !buffer || flags)
+      return DDERR_INVALIDPARAMS;
+    *buffer = nullptr;
+    UINT stride = D3D9FVFStride(desc->dwFVF);
+    if (!stride || !desc->dwNumVertices)
+      return DDERR_INVALIDPARAMS;
+    *buffer = new MTLD3D7VertexBuffer(this, *desc, stride);
+    return D3D_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::EnumZBufferFormats(REFCLSID device_iid, d3d7::LPD3DENUMPIXELFORMATSCALLBACK cb, void *ctx) {
-  if (!cb)
-    return DDERR_INVALIDPARAMS;
-  if (!KnownDeviceType(device_iid))
-    return DDERR_INVALIDPARAMS;
-  static constexpr D3DFORMAT kFormats[] = {D3DFMT_D16, D3DFMT_D24X8, D3DFMT_D24S8, D3DFMT_D32};
-  for (D3DFORMAT format : kFormats) {
-    if (FAILED(d3d9_->CheckDeviceFormat(
-            0, D3DDEVTYPE_HAL, D3DFMT_X8R8G8B8, D3DUSAGE_DEPTHSTENCIL, D3DRTYPE_SURFACE, format
-        )))
-      continue;
-    DDPIXELFORMAT pf;
-    if (!DDrawFormatFromD3D9(format, pf))
-      continue;
-    if (cb(&pf, ctx) == DDENUMRET_CANCEL)
-      break;
-  }
-  return D3D_OK;
+  return DDrawLogged("IDirectDraw", 0, "EnumZBufferFormats", this, [&]() -> HRESULT {
+    if (!cb)
+      return DDERR_INVALIDPARAMS;
+    if (!KnownDeviceType(device_iid))
+      return DDERR_INVALIDPARAMS;
+    static constexpr D3DFORMAT kFormats[] = {D3DFMT_D16, D3DFMT_D24X8, D3DFMT_D24S8, D3DFMT_D32};
+    for (D3DFORMAT format : kFormats) {
+      if (FAILED(d3d9_->CheckDeviceFormat(
+              0, D3DDEVTYPE_HAL, D3DFMT_X8R8G8B8, D3DUSAGE_DEPTHSTENCIL, D3DRTYPE_SURFACE, format
+          )))
+        continue;
+      DDPIXELFORMAT pf;
+      if (!DDrawFormatFromD3D9(format, pf))
+        continue;
+      if (cb(&pf, ctx) == DDENUMRET_CANCEL)
+        break;
+    }
+    return D3D_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLDDraw::EvictManagedTextures() {
-  return D3D_OK;
+  return DDrawLogged("IDirectDraw", 0, "EvictManagedTextures", this, [&]() -> HRESULT {
+    return D3D_OK;
+  });
 }
 
 } // namespace dxmt
