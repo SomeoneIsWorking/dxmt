@@ -2,6 +2,8 @@
 
 #include "com/com_pointer.hpp"
 #include "d3d9_buffer.hpp"
+#include "d3d9_shader.hpp"
+#include "d3d9_shader_msl.hpp"
 #include "d3d9_state_defaults.hpp"
 #include "d3d9_texture.hpp"
 #include "d3d9_vertex_declaration.hpp"
@@ -20,6 +22,26 @@ struct D3D9StreamSource {
   UINT offset = 0;
   UINT stride = 0;
   UINT frequency = 1;
+};
+
+// One stage's shader constants, as SetVertexShaderConstantF/I/B and the pixel ones set them.
+template <unsigned FloatCount> struct D3D9ShaderConstants {
+  float f[FloatCount][4];
+  int32_t i[kD3D9ShaderIntConstants][4];
+  BOOL b[kD3D9ShaderBoolConstants];
+};
+
+template <unsigned FloatCount> struct D3D9ShaderConstantMask {
+  std::bitset<FloatCount> f;
+  std::bitset<kD3D9ShaderIntConstants> i;
+  std::bitset<kD3D9ShaderBoolConstants> b;
+
+  void
+  setAll() {
+    f.set();
+    i.set();
+    b.set();
+  }
 };
 
 struct D3D9Light {
@@ -44,6 +66,10 @@ struct D3D9State {
   Com<MTLD3D9IndexBuffer, false> indices;
   Com<MTLD3D9VertexDeclaration, false> declaration;
   DWORD fvf;
+  Com<MTLD3D9VertexShader, false> vertex_shader;
+  Com<MTLD3D9PixelShader, false> pixel_shader;
+  D3D9ShaderConstants<kD3D9VSFloatConstants> vs_constants;
+  D3D9ShaderConstants<kD3D9PSFloatConstants> ps_constants;
 
   // The state a device starts with and returns to on Reset.
   void reset(bool auto_depth_stencil, const D3DVIEWPORT9 &full_viewport);
@@ -64,6 +90,10 @@ struct D3D9StateMask {
   std::bitset<kD3D9StreamCount> stream_frequencies;
   bool indices = false;
   bool declaration = false;
+  bool vertex_shader = false;
+  bool pixel_shader = false;
+  D3D9ShaderConstantMask<kD3D9VSFloatConstants> vs_constants;
+  D3D9ShaderConstantMask<kD3D9PSFloatConstants> ps_constants;
   // lights by index; `all_lights` takes every light the device has when captured
   bool all_lights = false;
   std::set<DWORD> lights;

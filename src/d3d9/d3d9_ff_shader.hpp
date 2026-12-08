@@ -2,6 +2,7 @@
 
 #include "d3d9.h"
 #include "d3d9_sampler_key.hpp"
+#include "d3d9_shader_msl.hpp"
 #include "d3d9_msl_prelude.hpp"
 #include <cstdint>
 #include <cstring>
@@ -116,6 +117,10 @@ struct D3D9FFConstants {
   float lod_bias[kD3D9FFStageCount][4];
   uint32_t strides[16];
 };
+
+// What the fixed-function vertex stage writes for a key: colours 0-1, fog and the texture
+// coordinates of the stages that sample.
+D3D9ShaderSemantics D3D9FFVertexOutputs(const D3D9FFKey &key);
 
 // Metal source with `d3d9_ff_vs` and `d3d9_ff_ps`.
 std::string D3D9GenerateFFShader(const D3D9FFKey &key);

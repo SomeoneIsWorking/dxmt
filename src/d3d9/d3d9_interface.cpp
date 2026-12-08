@@ -1,4 +1,5 @@
 #include "d3d9_interface.hpp"
+#include "d3d9_shader_msl.hpp"
 #include "com/com_pointer.hpp"
 #include "d3d9_device.hpp"
 #include "d3d9_display.hpp"
@@ -307,16 +308,32 @@ MTLD3D9Interface::fillCaps(D3DDEVTYPE DeviceType, D3DCAPS9 *pCaps) {
   pCaps->MaxVertexIndex = 0x00FFFFFF;
   pCaps->MaxStreams = 16;
   pCaps->MaxStreamStride = 508;
-  // No shader support yet: report shader model 0 until the SM1-3 conversion lands.
-  pCaps->VertexShaderVersion = D3DVS_VERSION(0, 0);
-  pCaps->PixelShaderVersion = D3DPS_VERSION(0, 0);
-  pCaps->MaxVertexShaderConst = 0;
-  pCaps->PixelShader1xMaxValue = 0.0f;
+  pCaps->VertexShaderVersion = D3DVS_VERSION(3, 0);
+  pCaps->PixelShaderVersion = D3DPS_VERSION(3, 0);
+  pCaps->MaxVertexShaderConst = kD3D9VSFloatConstants;
+  pCaps->PixelShader1xMaxValue = 8.0f;
+  pCaps->VS20Caps.Caps = D3DVS20CAPS_PREDICATION;
+  pCaps->VS20Caps.DynamicFlowControlDepth = D3DVS20_MAX_DYNAMICFLOWCONTROLDEPTH;
+  pCaps->VS20Caps.NumTemps = D3DVS20_MAX_NUMTEMPS;
+  pCaps->VS20Caps.StaticFlowControlDepth = D3DVS20_MAX_STATICFLOWCONTROLDEPTH;
+  pCaps->PS20Caps.Caps = D3DPS20CAPS_ARBITRARYSWIZZLE | D3DPS20CAPS_GRADIENTINSTRUCTIONS |
+                         D3DPS20CAPS_PREDICATION | D3DPS20CAPS_NODEPENDENTREADLIMIT |
+                         D3DPS20CAPS_NOTEXINSTRUCTIONLIMIT;
+  pCaps->PS20Caps.DynamicFlowControlDepth = D3DPS20_MAX_DYNAMICFLOWCONTROLDEPTH;
+  pCaps->PS20Caps.NumTemps = D3DPS20_MAX_NUMTEMPS;
+  pCaps->PS20Caps.StaticFlowControlDepth = D3DPS20_MAX_STATICFLOWCONTROLDEPTH;
+  pCaps->PS20Caps.NumInstructionSlots = D3DPS20_MAX_NUMINSTRUCTIONSLOTS;
+  pCaps->MaxVShaderInstructionsExecuted = 0xffffffff;
+  pCaps->MaxPShaderInstructionsExecuted = 0xffffffff;
+  pCaps->MaxVertexShader30InstructionSlots = 32768;
+  pCaps->MaxPixelShader30InstructionSlots = 32768;
   pCaps->NumSimultaneousRTs = 1;
   pCaps->MasterAdapterOrdinal = 0;
   pCaps->AdapterOrdinalInGroup = 0;
   pCaps->NumberOfAdaptersInGroup = 1;
-  pCaps->DeclTypes = 0;
+  pCaps->DeclTypes = D3DDTCAPS_UBYTE4 | D3DDTCAPS_UBYTE4N | D3DDTCAPS_SHORT2N | D3DDTCAPS_SHORT4N |
+                     D3DDTCAPS_USHORT2N | D3DDTCAPS_USHORT4N | D3DDTCAPS_UDEC3 | D3DDTCAPS_DEC3N |
+                     D3DDTCAPS_FLOAT16_2 | D3DDTCAPS_FLOAT16_4;
 }
 
 HRESULT STDMETHODCALLTYPE

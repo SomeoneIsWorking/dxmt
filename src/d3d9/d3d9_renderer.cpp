@@ -326,7 +326,8 @@ D3D9Renderer::buildKey(
       break;
     }
   }
-  if (key.position.type == D3DDECLTYPE_UNUSED)
+  // a vertex shader reads whatever the layout has
+  if (key.position.type == D3DDECLTYPE_UNUSED && !state.vertex_shader)
     return false;
 
   auto &rs = state.render_states;
@@ -410,6 +411,100 @@ D3D9Renderer::buildKey(
   if (key.stage_count)
     key.stages[key.stage_count - 1].result_temp = 0;
   return true;
+}
+
+D3D9VSKey
+D3D9Renderer::vertexShaderKey(
+    const D3D9State &state, const MTLD3D9VertexDeclaration &decl, const D3D9FFKey &ff, const MTLD3D9VertexShader &vs
+) const {
+  D3D9VSKey key = {};
+  for (auto &input : key.inputs)
+    input.type = D3DDECLTYPE_UNUSED;
+  for (auto &in : D3D9VertexShaderInputs(vs.program())) {
+    for (auto &e : decl.elements()) {
+      if (e.Usage == in.usage && e.UsageIndex == in.index) {
+        key.inputs[in.reg] = {uint8_t(e.Stream), uint8_t(e.Type), e.Offset};
+        break;
+      }
+    }
+  }
+  auto &rs = state.render_states;
+  key.points = ff.points;
+  key.clip_planes = uint8_t(rs[D3DRS_CLIPPLANEENABLE] & 0x3f);
+  key.fog_table = rs[D3DRS_FOGENABLE] && rs[D3DRS_FOGTABLEMODE] != D3DFOG_NONE;
+  return key;
+}
+
+D3D9PSKey
+D3D9Renderer::pixelShaderKey(const D3D9State &state, const D3D9ShaderSemantics &linked) const {
+  D3D9PSKey key = {};
+  for (uint32_t i = 0; i < kD3D9PSSamplers; i++) {
+    auto texture = state.textures[i].get();
+    if (texture && texture->image())
+      key.samplers[i] = D3D9MakeSamplerKey(*texture->image(), state.sampler_states[i]);
+  }
+  for (uint32_t i = 0; i < 8; i++) {
+    DWORD flags = state.texture_stage_states[i][D3DTSS_TEXTURETRANSFORMFLAGS];
+    if (flags & D3DTTFF_PROJECTED) {
+      DWORD count = flags & ~DWORD(D3DTTFF_PROJECTED);
+      key.projected[i] = uint8_t(count >= 2 && count <= 4 ? count - 1 : 3);
+    }
+  }
+  auto &rs = state.render_states;
+  if (rs[D3DRS_ALPHATESTENABLE])
+    key.alpha_func = uint8_t(rs[D3DRS_ALPHAFUNC]);
+  key.fog_enable = rs[D3DRS_FOGENABLE] != 0;
+  key.fog_table_mode = uint8_t(rs[D3DRS_FOGTABLEMODE]);
+  key.flat = rs[D3DRS_SHADEMODE] == D3DSHADE_FLAT;
+  key.linked = linked;
+  return key;
+}
+
+std::pair<WMT::Buffer, uint64_t>
+D3D9Renderer::stageVertexConstants(const D3D9State &state, const D3D9FFConstants &ff, bool shader) {
+  auto &stream = device_->stream();
+  if (!shader)
+    return stream.stage(&ff, sizeof(ff), 256);
+  D3D9VSConstants c;
+  std::memcpy(c.f, state.vs_constants.f, sizeof(c.f));
+  std::memcpy(c.i, state.vs_constants.i, sizeof(c.i));
+  for (uint32_t n = 0; n < kD3D9ShaderBoolConstants; n++)
+    c.b[n] = state.vs_constants.b[n] ? 1 : 0;
+  std::memcpy(c.viewport, ff.viewport, sizeof(c.viewport));
+  std::memcpy(c.clip_planes, ff.clip_planes, sizeof(c.clip_planes));
+  std::memcpy(c.point_size, ff.point_size, sizeof(c.point_size));
+  std::memcpy(c.strides, ff.strides, sizeof(c.strides));
+  return stream.stage(&c, sizeof(c), 256);
+}
+
+std::pair<WMT::Buffer, uint64_t>
+D3D9Renderer::stageFragmentConstants(const D3D9State &state, const D3D9FFConstants &ff, bool shader) {
+  auto &stream = device_->stream();
+  if (!shader)
+    return stream.stage(&ff, sizeof(ff), 256);
+  D3D9PSConstants c;
+  std::memcpy(c.f, state.ps_constants.f, sizeof(c.f));
+  std::memcpy(c.i, state.ps_constants.i, sizeof(c.i));
+  for (uint32_t n = 0; n < kD3D9ShaderBoolConstants; n++)
+    c.b[n] = state.ps_constants.b[n] ? 1 : 0;
+  for (uint32_t i = 0; i < 8; i++) {
+    auto &tss = state.texture_stage_states[i];
+    c.bump_env[i][0] = FloatBits(tss[D3DTSS_BUMPENVMAT00]);
+    c.bump_env[i][1] = FloatBits(tss[D3DTSS_BUMPENVMAT01]);
+    c.bump_env[i][2] = FloatBits(tss[D3DTSS_BUMPENVMAT10]);
+    c.bump_env[i][3] = FloatBits(tss[D3DTSS_BUMPENVMAT11]);
+    c.bump_luminance[i][0] = FloatBits(tss[D3DTSS_BUMPENVLSCALE]);
+    c.bump_luminance[i][1] = FloatBits(tss[D3DTSS_BUMPENVLOFFSET]);
+    c.bump_luminance[i][2] = c.bump_luminance[i][3] = 0.0f;
+  }
+  for (uint32_t i = 0; i < kD3D9PSSamplers; i++) {
+    c.lod_bias[i][0] = FloatBits(state.sampler_states[i][D3DSAMP_MIPMAPLODBIAS]);
+    c.lod_bias[i][1] = c.lod_bias[i][2] = c.lod_bias[i][3] = 0.0f;
+  }
+  std::memcpy(c.alpha_ref, ff.alpha_ref, sizeof(c.alpha_ref));
+  std::memcpy(c.fog_color, ff.fog_color, sizeof(c.fog_color));
+  std::memcpy(c.fog_params, ff.fog_params, sizeof(c.fog_params));
+  return stream.stage(&c, sizeof(c), 256);
 }
 
 void
@@ -497,10 +592,27 @@ D3D9Renderer::draw(const D3D9State &state, const D3D9DrawTargets &targets, const
   if (!buildKey(state, *decl, call, key))
     return D3DERR_INVALIDCALL;
 
+  auto vs = state.vertex_shader.ptr();
+  auto ps = state.pixel_shader.ptr();
   auto &rs = state.render_states;
   bool write_color = true;
   auto output = outputKey(&state, targets, write_color);
-  auto pso = pipelines_.fixedFunction(key, output);
+  WMT::RenderPipelineState pso;
+  D3D9PSKey ps_key = {};
+  if (!vs && !ps) {
+    pso = pipelines_.fixedFunction(key, output);
+  } else {
+    auto vertex = vs ? pipelines_.vertexShader(*vs, vertexShaderKey(state, *decl, key, *vs))
+                     : pipelines_.fixedFunctionVertex(key);
+    WMT::Function fragment;
+    if (ps) {
+      ps_key = pixelShaderKey(state, vs ? D3D9VertexShaderOutputs(vs->program()) : D3D9FFVertexOutputs(key));
+      fragment = pipelines_.pixelShader(*ps, ps_key);
+    } else {
+      fragment = pipelines_.fixedFunctionFragment(key);
+    }
+    pso = pipelines_.pipeline(vertex, fragment, output);
+  }
   if (!pso)
     return D3DERR_DRIVERINTERNALERROR;
 
@@ -568,9 +680,11 @@ D3D9Renderer::draw(const D3D9State &state, const D3D9DrawTargets &targets, const
   uint8_t stencil_ref = uint8_t(rs[D3DRS_STENCILREF]);
 
   // Textures: generated mips are brought up to date before the pass opens.
-  std::array<Rc<Texture>, kD3D9FFStageCount> textures;
-  for (uint32_t i = 0; i < key.stage_count; i++) {
-    if (key.stages[i].sampler.texture == D3D9TextureKind::None)
+  std::array<Rc<Texture>, kD3D9PSSamplers> textures;
+  for (uint32_t i = 0; i < kD3D9PSSamplers; i++) {
+    auto kind = ps ? ps_key.samplers[i].texture
+                   : i < key.stage_count ? key.stages[i].sampler.texture : D3D9TextureKind::None;
+    if (kind == D3D9TextureKind::None)
       continue;
     auto texture = state.textures[i].get();
     texture->prepareForSampling(device_);
@@ -609,7 +723,8 @@ D3D9Renderer::draw(const D3D9State &state, const D3D9DrawTargets &targets, const
       used_streams |= 1u << s;
     }
   }
-  auto [constants_buffer, constants_offset] = stream.stage(&constants, sizeof(constants), 256);
+  auto [vertex_constants_buffer, vertex_constants_offset] = stageVertexConstants(state, constants, vs != nullptr);
+  auto [fragment_constants_buffer, fragment_constants_offset] = stageFragmentConstants(state, constants, ps != nullptr);
 
   // Indices: triangle fans become triangle lists here.
   IndexBinding index;
@@ -673,7 +788,8 @@ D3D9Renderer::draw(const D3D9State &state, const D3D9DrawTargets &targets, const
                dsso = WMT::Reference<WMT::DepthStencilState>(dsso), stencil_ref, blend_color0 = blend_color[0],
                blend_color1 = blend_color[1], blend_color2 = blend_color[2], blend_color3 = blend_color[3], cull,
                fill, depth_bias, slope_bias, viewport, metal_scissor, textures = std::move(textures),
-               vertex_bindings = std::move(vertex_bindings), used_streams, constants_buffer, constants_offset,
+               vertex_bindings = std::move(vertex_bindings), used_streams, vertex_constants_buffer,
+               vertex_constants_offset, fragment_constants_buffer, fragment_constants_offset,
                index = std::move(index), indexed, draw_count, start_vertex, base_vertex,
                draw_type](ArgumentEncodingContext &ctx) {
     auto &setpso = ctx.encodeRenderCommand<wmtcmd_render_setpso>();
@@ -729,15 +845,18 @@ D3D9Renderer::draw(const D3D9State &state, const D3D9DrawTargets &targets, const
       }
     }
 
-    for (auto type : {WMTRenderCommandSetVertexBuffer, WMTRenderCommandSetFragmentBuffer}) {
-      auto &setc = ctx.encodeRenderCommand<wmtcmd_render_setbuffer>();
-      setc.type = type;
-      setc.buffer = constants_buffer;
-      setc.offset = constants_offset;
-      setc.index = kD3D9FFConstantsSlot;
-    }
+    auto &setvc = ctx.encodeRenderCommand<wmtcmd_render_setbuffer>();
+    setvc.type = WMTRenderCommandSetVertexBuffer;
+    setvc.buffer = vertex_constants_buffer;
+    setvc.offset = vertex_constants_offset;
+    setvc.index = kD3D9FFConstantsSlot;
+    auto &setfc = ctx.encodeRenderCommand<wmtcmd_render_setbuffer>();
+    setfc.type = WMTRenderCommandSetFragmentBuffer;
+    setfc.buffer = fragment_constants_buffer;
+    setfc.offset = fragment_constants_offset;
+    setfc.index = kD3D9FFConstantsSlot;
 
-    for (uint32_t i = 0; i < kD3D9FFStageCount; i++) {
+    for (uint32_t i = 0; i < kD3D9PSSamplers; i++) {
       if (!textures[i].ptr())
         continue;
       auto &view = ctx.access<PipelineStage::Pixel>(textures[i], textures[i]->fullView, ResourceAccess::Read);

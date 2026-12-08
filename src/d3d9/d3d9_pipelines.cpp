@@ -81,6 +81,78 @@ D3D9PipelineCache::compile(const D3D9FFKey &key) {
   return stored.vertex ? &stored : nullptr;
 }
 
+WMT::Reference<WMT::Function>
+D3D9PipelineCache::compileFunction(const std::string &source, const char *name, const char *what) {
+  WMT::Reference<WMT::Error> error;
+  auto library = device_.newLibraryWithSource(source.c_str(), error);
+  WMT::Reference<WMT::Function> function;
+  if (library)
+    function = library.newFunction(name);
+  if (!function)
+    ERR("d3d9: ", what, " failed to compile: ", ErrorText(error), "\n", source);
+  return function;
+}
+
+WMT::Function
+D3D9PipelineCache::fixedFunctionVertex(const D3D9FFKey &ff) {
+  auto functions = compile(ff);
+  return functions ? WMT::Function(functions->vertex) : WMT::Function();
+}
+
+WMT::Function
+D3D9PipelineCache::fixedFunctionFragment(const D3D9FFKey &ff) {
+  auto functions = compile(ff);
+  return functions ? WMT::Function(functions->fragment) : WMT::Function();
+}
+
+WMT::Function
+D3D9PipelineCache::vertexShader(const MTLD3D9VertexShader &vs, const D3D9VSKey &key) {
+  VSFunctionKey k = {};
+  k.shader = vs.id();
+  k.key = key;
+  auto it = vs_functions_.find(k);
+  if (it != vs_functions_.end())
+    return it->second;
+  WMT::Reference<WMT::Function> function;
+  auto source = D3D9VertexShaderMSL(vs.program(), key);
+  if (!source.empty())
+    function = compileFunction(source, "d3d9_vs", "vertex shader");
+  WMT::Function result = function;
+  vs_functions_[k] = std::move(function);
+  return result;
+}
+
+WMT::Function
+D3D9PipelineCache::pixelShader(const MTLD3D9PixelShader &ps, const D3D9PSKey &key) {
+  PSFunctionKey k = {};
+  k.shader = ps.id();
+  k.key = key;
+  auto it = ps_functions_.find(k);
+  if (it != ps_functions_.end())
+    return it->second;
+  WMT::Reference<WMT::Function> function;
+  auto source = D3D9PixelShaderMSL(ps.program(), key);
+  if (!source.empty())
+    function = compileFunction(source, "d3d9_ps", "pixel shader");
+  WMT::Function result = function;
+  ps_functions_[k] = std::move(function);
+  return result;
+}
+
+WMT::RenderPipelineState
+D3D9PipelineCache::pipeline(WMT::Function vertex, WMT::Function fragment, const D3D9OutputKey &output) {
+  if (!vertex.handle || !fragment.handle)
+    return {};
+  FunctionPipelineKey key = {vertex.handle, fragment.handle, output};
+  auto it = function_pipelines_.find(key);
+  if (it != function_pipelines_.end())
+    return it->second;
+  auto pso = build(vertex, fragment, output, "shader");
+  WMT::RenderPipelineState result = pso;
+  function_pipelines_[key] = std::move(pso);
+  return result;
+}
+
 WMT::Reference<WMT::RenderPipelineState>
 D3D9PipelineCache::build(
     WMT::Function vertex, WMT::Function fragment, const D3D9OutputKey &output, const char *what

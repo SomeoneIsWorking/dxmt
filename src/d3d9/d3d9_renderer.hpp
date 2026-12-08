@@ -56,6 +56,15 @@ private:
       const D3D9State &state, const MTLD3D9VertexDeclaration &decl, const D3D9DrawCall &call, D3D9FFKey &key
   ) const;
   void fillConstants(const D3D9State &state, D3D9FFConstants &c) const;
+  D3D9VSKey vertexShaderKey(
+      const D3D9State &state, const MTLD3D9VertexDeclaration &decl, const D3D9FFKey &ff,
+      const MTLD3D9VertexShader &vs
+  ) const;
+  D3D9PSKey pixelShaderKey(const D3D9State &state, const D3D9ShaderSemantics &linked) const;
+  // Each stage's constants, staged for this draw: the shader's when one is bound, else `ff`.
+  std::pair<WMT::Buffer, uint64_t> stageVertexConstants(const D3D9State &state, const D3D9FFConstants &ff, bool shader);
+  std::pair<WMT::Buffer, uint64_t>
+  stageFragmentConstants(const D3D9State &state, const D3D9FFConstants &ff, bool shader);
   D3D9OutputKey outputKey(const D3D9State *state, const D3D9DrawTargets &targets, bool write_color) const;
 
   MTLD3D9Device *device_;

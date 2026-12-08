@@ -24,6 +24,10 @@ D3D9State::reset(bool auto_depth_stencil, const D3DVIEWPORT9 &full_viewport) {
   indices = nullptr;
   declaration = nullptr;
   fvf = 0;
+  vertex_shader = nullptr;
+  pixel_shader = nullptr;
+  std::memset(&vs_constants, 0, sizeof(vs_constants));
+  std::memset(&ps_constants, 0, sizeof(ps_constants));
 }
 
 // Render states D3DSBT_PIXELSTATE captures.
@@ -140,6 +144,26 @@ static constexpr D3DRENDERSTATETYPE kVertexRenderStates[] = {
     D3DRS_SHADEMODE,
 };
 
+template <unsigned FloatCount>
+static void
+CopyConstants(
+    const D3D9ShaderConstantMask<FloatCount> &mask, const D3D9ShaderConstants<FloatCount> &from,
+    D3D9ShaderConstants<FloatCount> &to
+) {
+  for (unsigned n = 0; n < FloatCount; n++) {
+    if (mask.f.test(n))
+      std::memcpy(to.f[n], from.f[n], sizeof(from.f[n]));
+  }
+  for (unsigned n = 0; n < kD3D9ShaderIntConstants; n++) {
+    if (mask.i.test(n))
+      std::memcpy(to.i[n], from.i[n], sizeof(from.i[n]));
+  }
+  for (unsigned n = 0; n < kD3D9ShaderBoolConstants; n++) {
+    if (mask.b.test(n))
+      to.b[n] = from.b[n];
+  }
+}
+
 D3D9StateMask
 D3D9StateMask::forType(D3DSTATEBLOCKTYPE type) {
   D3D9StateMask mask;
@@ -168,9 +192,15 @@ D3D9StateMask::forType(D3DSTATEBLOCKTYPE type) {
     }
   }
   if (vertex) {
+    mask.vertex_shader = true;
+    mask.vs_constants.setAll();
     mask.all_lights = true;
     mask.declaration = true;
     mask.stream_frequencies.set();
+  }
+  if (pixel) {
+    mask.pixel_shader = true;
+    mask.ps_constants.setAll();
   }
   if (all) {
     mask.transforms.set();
@@ -246,6 +276,12 @@ D3D9CopyState(const D3D9StateMask &mask, const D3D9State &from, D3D9State &to) {
     to.declaration = from.declaration;
     to.fvf = from.fvf;
   }
+  if (mask.vertex_shader)
+    to.vertex_shader = from.vertex_shader;
+  if (mask.pixel_shader)
+    to.pixel_shader = from.pixel_shader;
+  CopyConstants(mask.vs_constants, from.vs_constants, to.vs_constants);
+  CopyConstants(mask.ps_constants, from.ps_constants, to.ps_constants);
 }
 
 } // namespace dxmt

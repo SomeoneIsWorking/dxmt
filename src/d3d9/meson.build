@@ -26,6 +26,8 @@ d3d9_core_src = [
   'd3d9_pipelines.cpp',
   'd3d9_renderer.cpp',
   'd3d9_sampler_key.cpp',
+  'd3d9_shader_bytecode.cpp',
+  'd3d9_shader_msl.cpp',
   'd3d9_display.cpp',
 ]
 

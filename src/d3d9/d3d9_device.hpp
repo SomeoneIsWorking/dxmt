@@ -321,6 +321,12 @@ private:
 
   HRESULT draw(const D3D9DrawCall &call);
 
+  // Shader constants: copies `count` registers of `width` values from `data` into the
+  // `Registers` of `dst` from `start`, marking them in `mask` while a state block records.
+  template <typename T, size_t Registers>
+  HRESULT setConstants(T *dst, size_t width, std::bitset<Registers> *mask, UINT start, const T *data, UINT count);
+
+  uint64_t next_shader_id_ = 1;
   Com<MTLD3D9Interface> parent_;
   D3DDEVTYPE device_type_;
   HWND focus_window_;

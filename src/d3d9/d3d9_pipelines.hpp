@@ -2,6 +2,8 @@
 
 #include "Metal.hpp"
 #include "d3d9_ff_shader.hpp"
+#include "d3d9_shader.hpp"
+#include "d3d9_shader_msl.hpp"
 #include <unordered_map>
 
 namespace dxmt {
@@ -35,6 +37,18 @@ public:
 
   // The fixed-function pipeline for a key, or null if it doesn't compile.
   WMT::RenderPipelineState fixedFunction(const D3D9FFKey &ff, const D3D9OutputKey &output);
+
+  // The fixed-function vertex or fragment function alone, to pair with a shader; null if the
+  // key's shader doesn't compile.
+  WMT::Function fixedFunctionVertex(const D3D9FFKey &ff);
+  WMT::Function fixedFunctionFragment(const D3D9FFKey &ff);
+
+  // A shader's function for a variant key, or null if it doesn't translate or compile.
+  WMT::Function vertexShader(const MTLD3D9VertexShader &vs, const D3D9VSKey &key);
+  WMT::Function pixelShader(const MTLD3D9PixelShader &ps, const D3D9PSKey &key);
+
+  // The pipeline drawing with a vertex and a fragment function.
+  WMT::RenderPipelineState pipeline(WMT::Function vertex, WMT::Function fragment, const D3D9OutputKey &output);
 
   // The pipeline that fills rectangles for Clear: color from the constants, depth from the
   // position. `write_color` off leaves the color target alone.
@@ -73,6 +87,38 @@ private:
     }
   };
 
+  struct VSFunctionKey {
+    uint64_t shader;
+    D3D9VSKey key;
+    uint8_t padding[4];
+    bool
+    operator==(const VSFunctionKey &other) const {
+      return std::memcmp(this, &other, sizeof(*this)) == 0;
+    }
+  };
+  static_assert(std::has_unique_object_representations_v<VSFunctionKey>);
+
+  struct PSFunctionKey {
+    uint64_t shader;
+    D3D9PSKey key;
+    bool
+    operator==(const PSFunctionKey &other) const {
+      return std::memcmp(this, &other, sizeof(*this)) == 0;
+    }
+  };
+  static_assert(std::has_unique_object_representations_v<PSFunctionKey>);
+
+  struct FunctionPipelineKey {
+    obj_handle_t vertex;
+    obj_handle_t fragment;
+    D3D9OutputKey output;
+    bool
+    operator==(const FunctionPipelineKey &other) const {
+      return vertex == other.vertex && fragment == other.fragment && output == other.output;
+    }
+  };
+  static_assert(std::has_unique_object_representations_v<FunctionPipelineKey>);
+
   struct DepthStencilKey {
     WMTDepthStencilInfo info;
     bool
@@ -82,6 +128,8 @@ private:
   };
 
   const Functions *compile(const D3D9FFKey &key);
+  // Compiles `source` and takes `name` from it; null, with the error logged, if it doesn't compile.
+  WMT::Reference<WMT::Function> compileFunction(const std::string &source, const char *name, const char *what);
   WMT::Reference<WMT::RenderPipelineState> build(
       WMT::Function vertex, WMT::Function fragment, const D3D9OutputKey &output, const char *what
   );
@@ -89,6 +137,10 @@ private:
   WMT::Device device_;
   std::unordered_map<D3D9FFKey, Functions, D3D9FFKeyHash> functions_;
   std::unordered_map<PipelineKey, WMT::Reference<WMT::RenderPipelineState>, BytesHash<PipelineKey>> pipelines_;
+  std::unordered_map<VSFunctionKey, WMT::Reference<WMT::Function>, BytesHash<VSFunctionKey>> vs_functions_;
+  std::unordered_map<PSFunctionKey, WMT::Reference<WMT::Function>, BytesHash<PSFunctionKey>> ps_functions_;
+  std::unordered_map<FunctionPipelineKey, WMT::Reference<WMT::RenderPipelineState>, BytesHash<FunctionPipelineKey>>
+      function_pipelines_;
   std::unordered_map<D3D9OutputKey, WMT::Reference<WMT::RenderPipelineState>, BytesHash<D3D9OutputKey>>
       clear_pipelines_;
   Functions clear_functions_;

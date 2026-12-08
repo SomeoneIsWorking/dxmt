@@ -429,6 +429,19 @@ WritePixelShader(std::string &s, const D3D9FFKey &key) {
 
 } // namespace
 
+D3D9ShaderSemantics
+D3D9FFVertexOutputs(const D3D9FFKey &key) {
+  D3D9ShaderSemantics s = {};
+  s.set(D3DDECLUSAGE_COLOR, 0);
+  s.set(D3DDECLUSAGE_COLOR, 1);
+  s.set(D3DDECLUSAGE_FOG, 0);
+  for (uint32_t i = 0; i < key.stage_count; i++) {
+    if (StageSamples(key.stages[i]))
+      s.set(D3DDECLUSAGE_TEXCOORD, i);
+  }
+  return s;
+}
+
 std::string
 D3D9GenerateFFShader(const D3D9FFKey &key) {
   std::string s(D3D9MSLPrelude());
