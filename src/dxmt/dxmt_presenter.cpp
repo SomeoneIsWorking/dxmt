@@ -156,6 +156,7 @@ Presenter::encodeCommands(
     std::function<void(WMT::RenderCommandEncoder)> &&wait_fences,
     std::function<void(WMT::RenderCommandEncoder)> &&update_fences
 ) {
+  frame_dump_.collect(false);
   auto drawable = layer_.nextDrawable();
 
   WMTRenderPassInfo info;
@@ -181,6 +182,7 @@ Presenter::encodeCommands(
   encoder.drawPrimitives(WMTPrimitiveTypeTriangle, 0, 3);
   update_fences(encoder);
   encoder.endEncoding();
+  frame_dump_.capture(device_, cmdbuf, drawable.texture());
 
   return drawable;
 }

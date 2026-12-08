@@ -14,6 +14,7 @@ dxmt_src = [
   'dxmt_hud_state.cpp',
   'dxmt_allocation.cpp',
   'dxmt_presenter.cpp',
+  'dxmt_frame_dump.cpp',
   'dxmt_sampler.cpp',
   'dxmt_resource_initializer.cpp',
   'dxmt_shader_cache.cpp',
