@@ -3,17 +3,29 @@
 #include "com/com_object.hpp"
 #include "com/com_pointer.hpp"
 #include "d3d9_buffer.hpp"
-#include "d3d9_fixed_function.hpp"
+#include "d3d9_command_stream.hpp"
 #include "d3d9_interface.hpp"
-#include "d3d9_state_defaults.hpp"
+#include "d3d9_renderer.hpp"
+#include "d3d9_state.hpp"
+#include "d3d9_state_block.hpp"
 #include "d3d9_surface.hpp"
 #include "d3d9_swapchain.hpp"
+#include "d3d9_texture.hpp"
+#include "d3d9_vertex_declaration.hpp"
 #include "dxmt_device.hpp"
-#include <functional>
+#include <array>
 #include <memory>
+#include <unordered_map>
+#include <vector>
 
 namespace dxmt {
 
+/*
+ * The D3D9 device. Its methods are split by concern: d3d9_device.cpp (creation, queries, swap
+ * chain), d3d9_device_resources.cpp (Create*), d3d9_device_copy.cpp (surface copies and fills),
+ * d3d9_device_state.cpp (state setters and state blocks), d3d9_device_draw.cpp (scenes, Clear,
+ * Draw*) and d3d9_device_shader.cpp (shaders).
+ */
 class MTLD3D9Device final : public ComObjectWithInitialRef<IDirect3DDevice9Ex> {
 public:
   MTLD3D9Device(
@@ -21,7 +33,7 @@ public:
   );
   ~MTLD3D9Device();
 
-  /* creates the implicit swap chain and sets the default state */
+  // Creates the implicit swap chain and sets the default state.
   HRESULT initialize(const D3DPRESENT_PARAMETERS &params);
 
   dxmt::Device &
@@ -39,15 +51,30 @@ public:
     return dxmt_device_->queue();
   }
 
-  /* commits the current command chunk and blocks until the GPU has run it */
-  void waitIdle();
+  D3D9CommandStream &
+  stream() {
+    return *stream_;
+  }
 
-  /* Copies level 0, slice 0 of a texture into CPU memory, waits for the GPU, and calls
-     use(rows, bytes_per_row). Fails when the read-back memory isn't CPU visible. */
-  HRESULT readTexture(
-      const Rc<Texture> &texture, uint32_t width, uint32_t height, uint32_t bytes_per_pixel,
-      const std::function<void(const uint8_t *rows, uint32_t bytes_per_row)> &use
-  );
+  // The device's current state (not a recording state block's).
+  D3D9State &
+  state() {
+    return state_;
+  }
+
+  bool
+  recordingStateBlock() const {
+    return recording_ != nullptr;
+  }
+
+  // The palette P8 textures are uploaded through.
+  const PALETTEENTRY *
+  palette() const {
+    return palettes_[current_palette_ < palettes_.size() ? current_palette_ : 0].data();
+  }
+
+  // Commits the current command chunk and blocks until the GPU has run it.
+  void waitIdle();
 
   /* IUnknown */
   HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void **ppvObject) override;
@@ -263,10 +290,33 @@ public:
   GetDisplayModeEx(UINT iSwapChain, D3DDISPLAYMODEEX *pMode, D3DDISPLAYROTATION *pRotation) override;
 
 private:
-  HRESULT drawPretransformed(
-      D3DPRIMITIVETYPE PrimitiveType, UINT StartVertex, UINT PrimitiveCount, const Rc<Buffer> &buffer, UINT offset,
-      UINT stride
-  );
+  // The state a setter writes: a recording state block's while one records, else the device's.
+  D3D9State &
+  writeState() {
+    return recording_ ? recording_->state() : state_;
+  }
+
+  // The mask a setter marks while a state block records, else null.
+  D3D9StateMask *
+  recordMask() {
+    return recording_ ? &recording_->mask() : nullptr;
+  }
+
+  // The declaration SetFVF stands for, made once per FVF code.
+  MTLD3D9VertexDeclaration *declarationForFVF(DWORD fvf);
+
+  // Sets the default state, the viewport and scissor for the back buffer, and the targets.
+  void resetState();
+
+  D3D9DrawTargets
+  drawTargets() {
+    return {render_target_.ptr(), depth_stencil_.ptr()};
+  }
+
+  // The GPU wrote the color and depth targets: their CPU copies are stale.
+  void targetsWritten(bool color, bool depth);
+
+  HRESULT draw(const D3D9DrawCall &call);
 
   Com<MTLD3D9Interface> parent_;
   D3DDEVTYPE device_type_;
@@ -275,24 +325,20 @@ private:
   bool extended_;
 
   std::unique_ptr<dxmt::Device> dxmt_device_;
-  std::unique_ptr<D3D9FixedFunction> fixed_function_;
+  std::unique_ptr<D3D9CommandStream> stream_;
+  std::unique_ptr<D3D9Renderer> renderer_;
 
   Com<MTLD3D9SwapChain, false> swapchain_;
   Com<MTLD3D9Surface, false> render_target_;
-  Com<MTLD3D9VertexBuffer, false> stream0_;
-  UINT stream0_offset_ = 0;
-  UINT stream0_stride_ = 0;
+  Com<MTLD3D9Surface, false> depth_stencil_;
+  Com<MTLD3D9Surface, false> auto_depth_stencil_;
 
+  D3D9State state_;
+  Com<MTLD3D9StateBlock, false> recording_;
+  std::unordered_map<DWORD, Com<MTLD3D9VertexDeclaration, false>> fvf_declarations_;
+  std::vector<std::array<PALETTEENTRY, 256>> palettes_;
+  UINT current_palette_ = 0;
   bool in_scene_ = false;
-  DWORD fvf_ = 0;
-  D3DVIEWPORT9 viewport_ = {};
-  RECT scissor_ = {};
-  D3DMATRIX transforms_[512] = {};
-  D3DMATERIAL9 material_ = {};
-
-  DWORD render_states_[kD3D9RenderStateCount];
-  DWORD texture_stage_states_[kD3D9TextureStageCount][kD3D9TextureStageStateCount];
-  DWORD sampler_states_[kD3D9SamplerCount][kD3D9SamplerStateCount];
 };
 
 } // namespace dxmt

@@ -1,6 +1,7 @@
 #include "d3d9_interface.hpp"
 #include "com/com_pointer.hpp"
 #include "d3d9_device.hpp"
+#include "d3d9_format.hpp"
 #include "log/log.hpp"
 #include <cstring>
 
@@ -133,9 +134,29 @@ MTLD3D9Interface::CheckDeviceFormat(
 ) {
   if (Adapter != 0)
     return D3DERR_INVALIDCALL;
-  if (RType != D3DRTYPE_SURFACE || (Usage & ~DWORD(D3DUSAGE_RENDERTARGET)))
+  D3D9Format format;
+  if (!D3D9QueryFormat(device(), CheckFormat, format))
     return D3DERR_NOTAVAILABLE;
-  return (CheckFormat == D3DFMT_X8R8G8B8 || CheckFormat == D3DFMT_A8R8G8B8) ? D3D_OK : D3DERR_NOTAVAILABLE;
+  if (RType != D3DRTYPE_SURFACE && RType != D3DRTYPE_TEXTURE && RType != D3DRTYPE_CUBETEXTURE)
+    return D3DERR_NOTAVAILABLE;
+  constexpr DWORD kUnsupported = D3DUSAGE_QUERY_SRGBREAD | D3DUSAGE_QUERY_SRGBWRITE | D3DUSAGE_QUERY_VERTEXTEXTURE |
+                                 D3DUSAGE_QUERY_LEGACYBUMPMAP | D3DUSAGE_DMAP;
+  if (Usage & kUnsupported)
+    return D3DERR_NOTAVAILABLE;
+  if (format.depth) {
+    // Depth formats are depth-stencil surfaces only: the fixed function doesn't sample them.
+    return RType == D3DRTYPE_SURFACE && !(Usage & ~DWORD(D3DUSAGE_DEPTHSTENCIL)) ? D3D_OK : D3DERR_NOTAVAILABLE;
+  }
+  if (Usage & D3DUSAGE_DEPTHSTENCIL)
+    return D3DERR_NOTAVAILABLE;
+  // Converted formats upload through a wider Metal format, so rendering to them can't be read back.
+  bool same_layout = format.upload == D3D9Upload::Copy || format.upload == D3D9Upload::AlphaOne32 ||
+                     format.upload == D3D9Upload::AlphaOne1555 || format.upload == D3D9Upload::AlphaOne4444;
+  if ((Usage & (D3DUSAGE_RENDERTARGET | D3DUSAGE_QUERY_POSTPIXELSHADER_BLENDING)) && (format.block || !same_layout))
+    return D3DERR_NOTAVAILABLE;
+  if ((Usage & D3DUSAGE_AUTOGENMIPMAP) && format.block)
+    return D3DOK_NOAUTOGEN;
+  return D3D_OK;
 }
 
 HRESULT STDMETHODCALLTYPE
@@ -155,15 +176,27 @@ MTLD3D9Interface::CheckDepthStencilMatch(
     UINT Adapter, D3DDEVTYPE DeviceType, D3DFORMAT AdapterFormat, D3DFORMAT RenderTargetFormat,
     D3DFORMAT DepthStencilFormat
 ) {
-  // no depth-stencil surfaces yet
-  return D3DERR_NOTAVAILABLE;
+  if (Adapter != 0)
+    return D3DERR_INVALIDCALL;
+  D3D9Format color, depth;
+  if (!D3D9QueryFormat(device(), RenderTargetFormat, color) || color.depth ||
+      !D3D9QueryFormat(device(), DepthStencilFormat, depth) || !depth.depth)
+    return D3DERR_NOTAVAILABLE;
+  return D3D_OK;
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Interface::CheckDeviceFormatConversion(
     UINT Adapter, D3DDEVTYPE DeviceType, D3DFORMAT SourceFormat, D3DFORMAT TargetFormat
 ) {
-  return D3DERR_NOTAVAILABLE;
+  if (Adapter != 0)
+    return D3DERR_INVALIDCALL;
+  // StretchRect converts between color formats by drawing.
+  D3D9Format source, target;
+  if (!D3D9QueryFormat(device(), SourceFormat, source) || source.depth || source.block ||
+      !D3D9QueryFormat(device(), TargetFormat, target) || target.depth || target.block)
+    return D3DERR_NOTAVAILABLE;
+  return D3D_OK;
 }
 
 void
@@ -178,10 +211,60 @@ MTLD3D9Interface::fillCaps(D3DDEVTYPE DeviceType, D3DCAPS9 *pCaps) {
                    D3DDEVCAPS_TLVERTEXVIDEOMEMORY | D3DDEVCAPS_DRAWPRIMTLVERTEX | D3DDEVCAPS_HWRASTERIZATION |
                    D3DDEVCAPS_CANRENDERAFTERFLIP | D3DDEVCAPS_DRAWPRIMITIVES2 | D3DDEVCAPS_DRAWPRIMITIVES2EX |
                    D3DDEVCAPS_HWTRANSFORMANDLIGHT | D3DDEVCAPS_PUREDEVICE;
-  pCaps->PrimitiveMiscCaps = D3DPMISCCAPS_CULLNONE | D3DPMISCCAPS_CULLCW | D3DPMISCCAPS_CULLCCW |
-                             D3DPMISCCAPS_COLORWRITEENABLE;
-  pCaps->RasterCaps = D3DPRASTERCAPS_SCISSORTEST;
-  pCaps->ShadeCaps = D3DPSHADECAPS_COLORGOURAUDRGB | D3DPSHADECAPS_ALPHAGOURAUDBLEND;
+  pCaps->PrimitiveMiscCaps = D3DPMISCCAPS_MASKZ | D3DPMISCCAPS_CULLNONE | D3DPMISCCAPS_CULLCW |
+                             D3DPMISCCAPS_CULLCCW | D3DPMISCCAPS_COLORWRITEENABLE | D3DPMISCCAPS_CLIPPLANESCALEDPOINTS |
+                             D3DPMISCCAPS_TSSARGTEMP | D3DPMISCCAPS_BLENDOP | D3DPMISCCAPS_FOGANDSPECULARALPHA |
+                             D3DPMISCCAPS_SEPARATEALPHABLEND | D3DPMISCCAPS_PERSTAGECONSTANT |
+                             D3DPMISCCAPS_FOGVERTEXCLAMPED;
+  pCaps->RasterCaps = D3DPRASTERCAPS_DITHER | D3DPRASTERCAPS_ZTEST | D3DPRASTERCAPS_FOGVERTEX |
+                      D3DPRASTERCAPS_FOGTABLE | D3DPRASTERCAPS_MIPMAPLODBIAS | D3DPRASTERCAPS_FOGRANGE |
+                      D3DPRASTERCAPS_ANISOTROPY | D3DPRASTERCAPS_WFOG | D3DPRASTERCAPS_ZFOG |
+                      D3DPRASTERCAPS_SCISSORTEST | D3DPRASTERCAPS_SLOPESCALEDEPTHBIAS | D3DPRASTERCAPS_DEPTHBIAS;
+  constexpr DWORD kCompareCaps = D3DPCMPCAPS_NEVER | D3DPCMPCAPS_LESS | D3DPCMPCAPS_EQUAL | D3DPCMPCAPS_LESSEQUAL |
+                                 D3DPCMPCAPS_GREATER | D3DPCMPCAPS_NOTEQUAL | D3DPCMPCAPS_GREATEREQUAL |
+                                 D3DPCMPCAPS_ALWAYS;
+  pCaps->ZCmpCaps = kCompareCaps;
+  pCaps->AlphaCmpCaps = kCompareCaps;
+  constexpr DWORD kBlendCaps = D3DPBLENDCAPS_ZERO | D3DPBLENDCAPS_ONE | D3DPBLENDCAPS_SRCCOLOR |
+                               D3DPBLENDCAPS_INVSRCCOLOR | D3DPBLENDCAPS_SRCALPHA | D3DPBLENDCAPS_INVSRCALPHA |
+                               D3DPBLENDCAPS_DESTALPHA | D3DPBLENDCAPS_INVDESTALPHA | D3DPBLENDCAPS_DESTCOLOR |
+                               D3DPBLENDCAPS_INVDESTCOLOR | D3DPBLENDCAPS_SRCALPHASAT | D3DPBLENDCAPS_BOTHSRCALPHA |
+                               D3DPBLENDCAPS_BOTHINVSRCALPHA | D3DPBLENDCAPS_BLENDFACTOR;
+  pCaps->SrcBlendCaps = kBlendCaps;
+  pCaps->DestBlendCaps = kBlendCaps;
+  pCaps->ShadeCaps = D3DPSHADECAPS_COLORGOURAUDRGB | D3DPSHADECAPS_SPECULARGOURAUDRGB |
+                     D3DPSHADECAPS_ALPHAGOURAUDBLEND | D3DPSHADECAPS_FOGGOURAUD;
+  pCaps->TextureCaps = D3DPTEXTURECAPS_PERSPECTIVE | D3DPTEXTURECAPS_ALPHA | D3DPTEXTURECAPS_PROJECTED |
+                       D3DPTEXTURECAPS_CUBEMAP | D3DPTEXTURECAPS_MIPMAP | D3DPTEXTURECAPS_MIPCUBEMAP;
+  constexpr DWORD kFilterCaps = D3DPTFILTERCAPS_MINFPOINT | D3DPTFILTERCAPS_MINFLINEAR |
+                                D3DPTFILTERCAPS_MINFANISOTROPIC | D3DPTFILTERCAPS_MIPFPOINT |
+                                D3DPTFILTERCAPS_MIPFLINEAR | D3DPTFILTERCAPS_MAGFPOINT | D3DPTFILTERCAPS_MAGFLINEAR |
+                                D3DPTFILTERCAPS_MAGFANISOTROPIC;
+  pCaps->TextureFilterCaps = kFilterCaps;
+  pCaps->CubeTextureFilterCaps = kFilterCaps;
+  pCaps->StretchRectFilterCaps = D3DPTFILTERCAPS_MINFPOINT | D3DPTFILTERCAPS_MINFLINEAR |
+                                 D3DPTFILTERCAPS_MAGFPOINT | D3DPTFILTERCAPS_MAGFLINEAR;
+  pCaps->TextureAddressCaps = D3DPTADDRESSCAPS_WRAP | D3DPTADDRESSCAPS_MIRROR | D3DPTADDRESSCAPS_CLAMP |
+                              D3DPTADDRESSCAPS_BORDER | D3DPTADDRESSCAPS_INDEPENDENTUV |
+                              D3DPTADDRESSCAPS_MIRRORONCE;
+  pCaps->LineCaps = D3DLINECAPS_TEXTURE | D3DLINECAPS_ZTEST | D3DLINECAPS_BLEND | D3DLINECAPS_ALPHACMP |
+                    D3DLINECAPS_FOG;
+  pCaps->StencilCaps = D3DSTENCILCAPS_KEEP | D3DSTENCILCAPS_ZERO | D3DSTENCILCAPS_REPLACE |
+                       D3DSTENCILCAPS_INCRSAT | D3DSTENCILCAPS_DECRSAT | D3DSTENCILCAPS_INVERT |
+                       D3DSTENCILCAPS_INCR | D3DSTENCILCAPS_DECR | D3DSTENCILCAPS_TWOSIDED;
+  pCaps->TextureOpCaps = D3DTEXOPCAPS_DISABLE | D3DTEXOPCAPS_SELECTARG1 | D3DTEXOPCAPS_SELECTARG2 |
+                         D3DTEXOPCAPS_MODULATE | D3DTEXOPCAPS_MODULATE2X | D3DTEXOPCAPS_MODULATE4X |
+                         D3DTEXOPCAPS_ADD | D3DTEXOPCAPS_ADDSIGNED | D3DTEXOPCAPS_ADDSIGNED2X |
+                         D3DTEXOPCAPS_SUBTRACT | D3DTEXOPCAPS_ADDSMOOTH | D3DTEXOPCAPS_BLENDDIFFUSEALPHA |
+                         D3DTEXOPCAPS_BLENDTEXTUREALPHA | D3DTEXOPCAPS_BLENDFACTORALPHA |
+                         D3DTEXOPCAPS_BLENDTEXTUREALPHAPM | D3DTEXOPCAPS_BLENDCURRENTALPHA |
+                         D3DTEXOPCAPS_MODULATEALPHA_ADDCOLOR | D3DTEXOPCAPS_MODULATECOLOR_ADDALPHA |
+                         D3DTEXOPCAPS_MODULATEINVALPHA_ADDCOLOR | D3DTEXOPCAPS_MODULATEINVCOLOR_ADDALPHA |
+                         D3DTEXOPCAPS_DOTPRODUCT3 | D3DTEXOPCAPS_MULTIPLYADD | D3DTEXOPCAPS_LERP;
+  pCaps->VertexProcessingCaps = D3DVTXPCAPS_TEXGEN | D3DVTXPCAPS_MATERIALSOURCE7 | D3DVTXPCAPS_DIRECTIONALLIGHTS |
+                                D3DVTXPCAPS_POSITIONALLIGHTS | D3DVTXPCAPS_LOCALVIEWER |
+                                D3DVTXPCAPS_TEXGEN_SPHEREMAP;
+  pCaps->DevCaps2 = D3DDEVCAPS2_STREAMOFFSET | D3DDEVCAPS2_CAN_STRETCHRECT_FROM_TEXTURES;
   pCaps->MaxTextureWidth = 8192;
   pCaps->MaxTextureHeight = 8192;
   pCaps->MaxVolumeExtent = 2048;
@@ -198,7 +281,6 @@ MTLD3D9Interface::fillCaps(D3DDEVTYPE DeviceType, D3DCAPS9 *pCaps) {
   pCaps->MaxSimultaneousTextures = 8;
   pCaps->MaxActiveLights = 8;
   pCaps->MaxUserClipPlanes = 6;
-  pCaps->MaxVertexBlendMatrices = 4;
   pCaps->MaxPointSize = 256.0f;
   pCaps->MaxPrimitiveCount = 0x00FFFFFF;
   pCaps->MaxVertexIndex = 0x00FFFFFF;
@@ -289,8 +371,6 @@ MTLD3D9Interface::CreateDeviceEx(
     ERR("d3d9: unsupported back buffer format ", pPresentationParameters->BackBufferFormat);
     return D3DERR_NOTAVAILABLE;
   }
-  if (pPresentationParameters->EnableAutoDepthStencil)
-    WARN("d3d9: EnableAutoDepthStencil is ignored, depth-stencil surfaces aren't supported yet");
 
   auto device = new MTLD3D9Device(this, DeviceType, hFocusWindow, BehaviorFlags, extended_);
   HRESULT hr = device->initialize(*pPresentationParameters);

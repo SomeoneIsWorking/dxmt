@@ -4,15 +4,17 @@
 #include "d3d9_device_child.hpp"
 #include "d3d9_surface.hpp"
 #include "dxmt_presenter.hpp"
+#include <memory>
 
 namespace dxmt {
 
 /*
  * The implicit swap chain: one back buffer, windowed, presented through
  * DXMT's Presenter onto a CAMetalLayer attached to the window. Present also
- * copies the back buffer into front_, which GetFrontBufferData reads.
+ * copies the back buffer into front_, which GetFrontBufferData reads. The back
+ * buffer counts its references on the swap chain.
  */
-class MTLD3D9SwapChain final : public MTLD3D9DeviceChild<IDirect3DSwapChain9Ex> {
+class MTLD3D9SwapChain final : public MTLD3D9DeviceChild<IDirect3DSwapChain9Ex>, public D3D9SurfaceContainer {
 public:
   MTLD3D9SwapChain(MTLD3D9Device *device, HWND hwnd, const D3DPRESENT_PARAMETERS &params);
   ~MTLD3D9SwapChain();
@@ -39,9 +41,24 @@ public:
   HRESULT STDMETHODCALLTYPE GetPresentStats(D3DPRESENTSTATS *pPresentationStatistics) override;
   HRESULT STDMETHODCALLTYPE GetDisplayModeEx(D3DDISPLAYMODEEX *pMode, D3DDISPLAYROTATION *pRotation) override;
 
+  IUnknown *
+  containerInterface() override {
+    return static_cast<IDirect3DSwapChain9Ex *>(this);
+  }
+
+  void
+  containerAddRefPrivate() override {
+    AddRefPrivate();
+  }
+
+  void
+  containerReleasePrivate() override {
+    ReleasePrivate();
+  }
+
   MTLD3D9Surface *
   backBuffer() const {
-    return backbuffer_.ptr();
+    return backbuffer_.get();
   }
 
   const D3DPRESENT_PARAMETERS &
@@ -55,8 +72,8 @@ private:
   WMT::Object native_view_;
   WMT::MetalLayer layer_weak_;
   Rc<Presenter> presenter_;
-  Com<MTLD3D9Surface, false> backbuffer_;
-  Com<MTLD3D9Surface, false> front_; // what was presented last, copied from the back buffer
+  std::unique_ptr<MTLD3D9Surface> backbuffer_;
+  Rc<D3D9Image> front_; // what was presented last, copied from the back buffer
   UINT present_count_ = 0;
 };
 

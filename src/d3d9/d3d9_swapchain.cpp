@@ -33,8 +33,8 @@ MTLD3D9SwapChain::initialize() {
   if (!params_.BackBufferCount)
     params_.BackBufferCount = 1;
 
-  D3D9FormatInfo format_info;
-  if (!D3D9LookupFormat(params_.BackBufferFormat, format_info)) {
+  D3D9Format format_info;
+  if (!D3D9QueryFormat(device_->mtlDevice(), params_.BackBufferFormat, format_info)) {
     ERR("d3d9: unsupported back buffer format ", params_.BackBufferFormat);
     return false;
   }
@@ -50,21 +50,12 @@ MTLD3D9SwapChain::initialize() {
       format_info.pixel_format, WMTColorSpaceSRGB, params_.BackBufferWidth, params_.BackBufferHeight, 1
   );
 
-  MTLD3D9Surface *backbuffer = nullptr;
-  if (FAILED(D3D9CreateGpuSurface(
-          device_, params_.BackBufferWidth, params_.BackBufferHeight, params_.BackBufferFormat,
-          D3DUSAGE_RENDERTARGET, this, &backbuffer
-      )))
+  D3D9Image::Desc desc = {params_.BackBufferFormat, D3DPOOL_DEFAULT, D3DUSAGE_RENDERTARGET,
+                          params_.BackBufferWidth, params_.BackBufferHeight, 1, 1};
+  Rc<D3D9Image> backbuffer;
+  if (FAILED(D3D9Image::create(device_, desc, backbuffer)) || FAILED(D3D9Image::create(device_, desc, front_)))
     return false;
-  backbuffer_ = backbuffer;
-
-  MTLD3D9Surface *front = nullptr;
-  if (FAILED(D3D9CreateGpuSurface(
-          device_, params_.BackBufferWidth, params_.BackBufferHeight, params_.BackBufferFormat,
-          D3DUSAGE_RENDERTARGET, this, &front
-      )))
-    return false;
-  front_ = front;
+  backbuffer_ = std::make_unique<MTLD3D9Surface>(device_, std::move(backbuffer), 0, this);
   return true;
 }
 
@@ -88,6 +79,8 @@ MTLD3D9SwapChain::Present(
     D3D9_STUB_LOG(); // presenting a sub-rectangle or to another window isn't handled yet
 
   auto &queue = device_->queue();
+  auto &stream = device_->stream();
+  stream.endPass();
   auto chunk = queue.CurrentChunk();
   chunk->signal_frame_latency_fence_ = queue.CurrentFrameSeq();
   // Keep what is presented, for GetFrontBufferData: the app may draw into the back buffer
@@ -114,7 +107,7 @@ MTLD3D9SwapChain::Present(
                  state = presenter_->synchronizeLayerProperties()](ArgumentEncodingContext &ctx) mutable {
     ctx.present(backbuffer, presenter, 0, state.metadata);
   });
-  queue.CommitCurrentChunk();
+  stream.commit();
   queue.PresentBoundary();
   present_count_++;
   return D3D_OK;
@@ -127,9 +120,14 @@ MTLD3D9SwapChain::GetFrontBufferData(IDirect3DSurface9 *pDestSurface) {
   if (!pDestSurface)
     return D3DERR_INVALIDCALL;
   auto dst = static_cast<MTLD3D9Surface *>(pDestSurface);
-  auto &dst_desc = dst->desc();
+  auto dst_desc = dst->desc();
   if (dst->texture() || dst_desc.Pool != D3DPOOL_SYSTEMMEM || dst_desc.Format != D3DFMT_A8R8G8B8)
     return D3DERR_INVALIDCALL;
+  uint8_t *dst_data;
+  uint32_t dst_pitch;
+  HRESULT hr = dst->image()->cpuData(dst->subresource(), dst_data, dst_pitch);
+  if (FAILED(hr))
+    return hr;
   bool opaque = params_.BackBufferFormat == D3DFMT_X8R8G8B8;
   if (!opaque && params_.BackBufferFormat != D3DFMT_A8R8G8B8) {
     ERR("d3d9: GetFrontBufferData from a ", params_.BackBufferFormat, " back buffer isn't handled yet");
@@ -139,8 +137,9 @@ MTLD3D9SwapChain::GetFrontBufferData(IDirect3DSurface9 *pDestSurface) {
   POINT origin = {0, 0};
   if (params_.Windowed)
     ClientToScreen(hwnd_, &origin);
-  return device_->readTexture(
-      front_->texture(), params_.BackBufferWidth, params_.BackBufferHeight, 4,
+  return device_->stream().readTexture(
+      front_->texture(), 0, 0, 0, 0, params_.BackBufferWidth, params_.BackBufferHeight, params_.BackBufferWidth * 4,
+      params_.BackBufferHeight,
       [&](const uint8_t *rows, uint32_t bytes_per_row) {
         for (uint32_t y = 0; y < params_.BackBufferHeight; y++) {
           int64_t dst_y = int64_t(origin.y) + y;
@@ -150,7 +149,7 @@ MTLD3D9SwapChain::GetFrontBufferData(IDirect3DSurface9 *pDestSurface) {
             int64_t dst_x = int64_t(origin.x) + x;
             if (dst_x < 0 || dst_x >= int64_t(dst_desc.Width))
               continue;
-            uint8_t *out = dst->sysmem() + size_t(dst_y) * dst->sysmemPitch() + size_t(dst_x) * 4;
+            uint8_t *out = dst_data + size_t(dst_y) * dst_pitch + size_t(dst_x) * 4;
             std::memcpy(out, rows + size_t(y) * bytes_per_row + size_t(x) * 4, 4);
             if (opaque)
               out[3] = 0xff;
@@ -167,7 +166,7 @@ MTLD3D9SwapChain::GetBackBuffer(UINT iBackBuffer, D3DBACKBUFFER_TYPE Type, IDire
   *ppBackBuffer = nullptr;
   if (iBackBuffer != 0)
     return D3DERR_INVALIDCALL;
-  *ppBackBuffer = ref(backbuffer_.ptr());
+  *ppBackBuffer = ref(backbuffer_.get());
   return D3D_OK;
 }
 

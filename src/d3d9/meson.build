@@ -4,21 +4,32 @@ d3d9_src = [
   'd3d9_main.cpp',
   'd3d9_interface.cpp',
   'd3d9_device.cpp',
+  'd3d9_device_resources.cpp',
+  'd3d9_device_copy.cpp',
+  'd3d9_device_state.cpp',
+  'd3d9_device_draw.cpp',
+  'd3d9_device_shader.cpp',
   'd3d9_swapchain.cpp',
   'd3d9_surface.cpp',
+  'd3d9_texture.cpp',
+  'd3d9_image.cpp',
+  'd3d9_format.cpp',
   'd3d9_buffer.cpp',
-  'd3d9_fixed_function.cpp',
+  'd3d9_vertex_declaration.cpp',
+  'd3d9_state.cpp',
   'd3d9_state_defaults.cpp',
+  'd3d9_state_block.cpp',
+  'd3d9_command_stream.cpp',
+  'd3d9_math.cpp',
+  'd3d9_ff_shader.cpp',
+  'd3d9_pipelines.cpp',
+  'd3d9_renderer.cpp',
 ]
-
-d3d9_shaders_ir = metalir_generator.process(['d3d9_ff_pretransformed.metal'])
-d3d9_shaders_lib = metallib_generator.process(d3d9_shaders_ir)
-d3d9_shaders_header = hexdump_generator.process(d3d9_shaders_lib)
 
 d3d9_ld_args      = ['-L' + windows_native_install_dir] # a nice trick to force relink
 d3d9_link_depends = []
 
-d3d9_dll = shared_library('d3d9', d3d9_src, d3d9_shaders_header, d3d9_res,
+d3d9_dll = shared_library('d3d9', d3d9_src, d3d9_res,
   name_prefix         : '',
   dependencies        : [
     airconv_forward_dep,
