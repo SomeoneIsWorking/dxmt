@@ -1,0 +1,36 @@
+#pragma once
+
+#include "d3d9.h"
+#include <vector>
+
+namespace dxmt {
+
+// A device's display: a full-screen device sets the mode it asks for and covers the monitor with
+// its window; going windowed or ending the device puts both back.
+class D3D9Display {
+public:
+  D3D9Display() = default;
+  D3D9Display(const D3D9Display &) = delete;
+  D3D9Display &operator=(const D3D9Display &) = delete;
+  ~D3D9Display();
+
+  HRESULT apply(HWND window, const D3DPRESENT_PARAMETERS &params);
+
+private:
+  void leaveFullscreen();
+  // Puts the window's style and place back as they were before it went full screen.
+  void restoreWindow();
+
+  bool fullscreen_ = false;
+  HWND window_ = nullptr;
+  LONG style_ = 0;
+  LONG exstyle_ = 0;
+  RECT rect_ = {};
+};
+
+// The display's modes in `format`, by width, height and refresh rate.
+std::vector<D3DDISPLAYMODEEX> D3D9DisplayModes(D3DFORMAT format);
+
+bool D3D9CurrentDisplayMode(D3DDISPLAYMODEEX &mode);
+
+} // namespace dxmt

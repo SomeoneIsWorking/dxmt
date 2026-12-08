@@ -4,6 +4,7 @@
 #include "com/com_pointer.hpp"
 #include "d3d9_buffer.hpp"
 #include "d3d9_command_stream.hpp"
+#include "d3d9_display.hpp"
 #include "d3d9_interface.hpp"
 #include "d3d9_renderer.hpp"
 #include "d3d9_state.hpp"
@@ -327,6 +328,7 @@ private:
   std::unique_ptr<dxmt::Device> dxmt_device_;
   std::unique_ptr<D3D9CommandStream> stream_;
   std::unique_ptr<D3D9Renderer> renderer_;
+  D3D9Display display_;
 
   Com<MTLD3D9SwapChain, false> swapchain_;
   Com<MTLD3D9Surface, false> render_target_;

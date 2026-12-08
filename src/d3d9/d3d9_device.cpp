@@ -45,6 +45,10 @@ MTLD3D9Device::initialize(const D3DPRESENT_PARAMETERS &params) {
     return D3DERR_INVALIDCALL;
   }
 
+  HRESULT display_hr = display_.apply(window, params);
+  if (FAILED(display_hr))
+    return display_hr;
+
   auto swapchain = new MTLD3D9SwapChain(this, window, params);
   swapchain_ = swapchain;
   if (!swapchain->initialize()) {

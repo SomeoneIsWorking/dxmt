@@ -1,6 +1,7 @@
 #include "d3d9_interface.hpp"
 #include "com/com_pointer.hpp"
 #include "d3d9_device.hpp"
+#include "d3d9_display.hpp"
 #include "d3d9_format.hpp"
 #include "log/log.hpp"
 #include <cstring>
@@ -30,21 +31,6 @@ IsSupportedDisplayFormat(D3DFORMAT format) {
 static bool
 IsSupportedBackBufferFormat(D3DFORMAT format, bool windowed) {
   return format == D3DFMT_X8R8G8B8 || format == D3DFMT_A8R8G8B8 || (windowed && format == D3DFMT_UNKNOWN);
-}
-
-static bool
-GetCurrentMode(D3DDISPLAYMODEEX &mode) {
-  DEVMODEW devmode = {};
-  devmode.dmSize = sizeof(devmode);
-  if (!EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &devmode))
-    return false;
-  mode.Size = sizeof(D3DDISPLAYMODEEX);
-  mode.Width = devmode.dmPelsWidth;
-  mode.Height = devmode.dmPelsHeight;
-  mode.RefreshRate = devmode.dmDisplayFrequency;
-  mode.Format = D3DFMT_X8R8G8B8;
-  mode.ScanLineOrdering = D3DSCANLINEORDERING_PROGRESSIVE;
-  return true;
 }
 
 MTLD3D9Interface::MTLD3D9Interface(bool extended, WMT::Device device) : extended_(extended), device_(device) {}
@@ -90,16 +76,23 @@ MTLD3D9Interface::GetAdapterIdentifier(UINT Adapter, DWORD Flags, D3DADAPTER_IDE
 
 UINT STDMETHODCALLTYPE
 MTLD3D9Interface::GetAdapterModeCount(UINT Adapter, D3DFORMAT Format) {
-  if (Adapter != 0 || !IsSupportedDisplayFormat(Format))
+  if (Adapter != 0)
     return 0;
-  return 1;
+  return UINT(D3D9DisplayModes(Format).size());
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Interface::EnumAdapterModes(UINT Adapter, D3DFORMAT Format, UINT Mode, D3DDISPLAYMODE *pMode) {
-  if (Adapter != 0 || Mode != 0 || !pMode || !IsSupportedDisplayFormat(Format))
+  if (Adapter != 0 || !pMode)
     return D3DERR_INVALIDCALL;
-  return GetAdapterDisplayMode(Adapter, pMode);
+  auto modes = D3D9DisplayModes(Format);
+  if (Mode >= modes.size())
+    return D3DERR_INVALIDCALL;
+  pMode->Width = modes[Mode].Width;
+  pMode->Height = modes[Mode].Height;
+  pMode->RefreshRate = modes[Mode].RefreshRate;
+  pMode->Format = modes[Mode].Format;
+  return D3D_OK;
 }
 
 HRESULT STDMETHODCALLTYPE
@@ -107,7 +100,7 @@ MTLD3D9Interface::GetAdapterDisplayMode(UINT Adapter, D3DDISPLAYMODE *pMode) {
   if (Adapter != 0 || !pMode)
     return D3DERR_INVALIDCALL;
   D3DDISPLAYMODEEX mode;
-  if (!GetCurrentMode(mode))
+  if (!D3D9CurrentDisplayMode(mode))
     return D3DERR_NOTAVAILABLE;
   pMode->Width = mode.Width;
   pMode->Height = mode.Height;
@@ -330,23 +323,27 @@ MTLD3D9Interface::CreateDevice(
 
 UINT STDMETHODCALLTYPE
 MTLD3D9Interface::GetAdapterModeCountEx(UINT Adapter, const D3DDISPLAYMODEFILTER *pFilter) {
-  if (Adapter != 0 || !pFilter || !IsSupportedDisplayFormat(pFilter->Format))
+  if (Adapter != 0 || !pFilter)
     return 0;
-  return 1;
+  return UINT(D3D9DisplayModes(pFilter->Format).size());
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Interface::EnumAdapterModesEx(UINT Adapter, const D3DDISPLAYMODEFILTER *pFilter, UINT Mode, D3DDISPLAYMODEEX *pMode) {
-  if (Adapter != 0 || Mode != 0 || !pFilter || !IsSupportedDisplayFormat(pFilter->Format))
+  if (Adapter != 0 || !pFilter || !pMode)
     return D3DERR_INVALIDCALL;
-  return GetAdapterDisplayModeEx(Adapter, pMode, nullptr);
+  auto modes = D3D9DisplayModes(pFilter->Format);
+  if (Mode >= modes.size())
+    return D3DERR_INVALIDCALL;
+  *pMode = modes[Mode];
+  return D3D_OK;
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Interface::GetAdapterDisplayModeEx(UINT Adapter, D3DDISPLAYMODEEX *pMode, D3DDISPLAYROTATION *pRotation) {
   if (Adapter != 0 || !pMode)
     return D3DERR_INVALIDCALL;
-  if (!GetCurrentMode(*pMode))
+  if (!D3D9CurrentDisplayMode(*pMode))
     return D3DERR_NOTAVAILABLE;
   if (pRotation)
     *pRotation = D3DDISPLAYROTATION_IDENTITY;
@@ -363,11 +360,7 @@ MTLD3D9Interface::CreateDeviceEx(
     return D3DERR_INVALIDCALL;
   *ppReturnedDeviceInterface = nullptr;
 
-  if (!pPresentationParameters->Windowed) {
-    ERR("d3d9: fullscreen devices aren't supported yet");
-    return D3DERR_NOTAVAILABLE;
-  }
-  if (!IsSupportedBackBufferFormat(pPresentationParameters->BackBufferFormat, true)) {
+  if (!IsSupportedBackBufferFormat(pPresentationParameters->BackBufferFormat, pPresentationParameters->Windowed)) {
     ERR("d3d9: unsupported back buffer format ", pPresentationParameters->BackBufferFormat);
     return D3DERR_NOTAVAILABLE;
   }

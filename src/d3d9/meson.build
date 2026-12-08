@@ -24,6 +24,7 @@ d3d9_src = [
   'd3d9_ff_shader.cpp',
   'd3d9_pipelines.cpp',
   'd3d9_renderer.cpp',
+  'd3d9_display.cpp',
 ]
 
 d3d9_ld_args      = ['-L' + windows_native_install_dir] # a nice trick to force relink
