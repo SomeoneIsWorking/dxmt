@@ -162,15 +162,6 @@ ComponentCount(uint8_t type) {
   }
 }
 
-uint8_t
-BorderIndex(DWORD color) {
-  if (color == 0)
-    return 0;
-  if ((color & 0x00ffffff) == 0x00ffffff)
-    return 2;
-  return 1;
-}
-
 bool
 PrimitiveVertexCount(D3DPRIMITIVETYPE type, UINT count, UINT &vertices, WMTPrimitiveType &metal_type) {
   switch (type) {
@@ -294,7 +285,7 @@ D3D9Renderer::buildKey(
     const D3D9State &state, const MTLD3D9VertexDeclaration &decl, const D3D9DrawCall &call, D3D9FFKey &key
 ) const {
   std::memset(&key, 0, sizeof(key));
-  auto unused = [](D3D9FFInput &input) { input.type = D3DDECLTYPE_UNUSED; };
+  auto unused = [](D3D9VertexInput &input) { input.type = D3DDECLTYPE_UNUSED; };
   unused(key.position);
   unused(key.normal);
   unused(key.color[0]);
@@ -303,7 +294,7 @@ D3D9Renderer::buildKey(
   for (auto &tc : key.texcoord)
     unused(tc);
   for (auto &e : decl.elements()) {
-    D3D9FFInput input = {uint8_t(e.Stream), uint8_t(e.Type), e.Offset};
+    D3D9VertexInput input = {uint8_t(e.Stream), uint8_t(e.Type), e.Offset};
     switch (e.Usage) {
     case D3DDECLUSAGE_POSITIONT:
       if (e.UsageIndex == 0) {
@@ -406,25 +397,12 @@ D3D9Renderer::buildKey(
     stage.result_temp = tss[D3DTSS_RESULTARG] == D3DTA_TEMP;
 
     if (reads_texture && texture_usable) {
-      auto &image = *texture->image();
-      auto &ss = state.sampler_states[i];
-      stage.texture = image.desc().faces == 6 ? D3D9FFTexture::Cube : D3D9FFTexture::Tex2D;
-      stage.alpha_one = D3D9FormatHasNoAlpha(image.desc().format);
+      stage.sampler = D3D9MakeSamplerKey(*texture->image(), state.sampler_states[i]);
       DWORD tci = tss[D3DTSS_TEXCOORDINDEX];
       stage.coord_index = uint8_t(tci & 7);
       stage.coord_gen = uint8_t(tci >> 16);
       stage.transform_flags = uint8_t(tss[D3DTSS_TEXTURETRANSFORMFLAGS]);
       stage.coord_components = ComponentCount(key.texcoord[stage.coord_index].type);
-      stage.min_filter = uint8_t(ss[D3DSAMP_MINFILTER]);
-      stage.mag_filter = uint8_t(ss[D3DSAMP_MAGFILTER]);
-      stage.mip_filter = uint8_t(ss[D3DSAMP_MIPFILTER]);
-      stage.address[0] = uint8_t(ss[D3DSAMP_ADDRESSU]);
-      stage.address[1] = uint8_t(ss[D3DSAMP_ADDRESSV]);
-      stage.address[2] = uint8_t(ss[D3DSAMP_ADDRESSW]);
-      stage.border = BorderIndex(ss[D3DSAMP_BORDERCOLOR]);
-      if (ss[D3DSAMP_MINFILTER] == D3DTEXF_ANISOTROPIC || ss[D3DSAMP_MAGFILTER] == D3DTEXF_ANISOTROPIC)
-        stage.max_anisotropy = uint8_t(std::min<DWORD>(std::max<DWORD>(ss[D3DSAMP_MAXANISOTROPY], 1), 16));
-      stage.max_mip_level = uint8_t(std::min<DWORD>(ss[D3DSAMP_MAXMIPLEVEL], 15));
     }
     key.stage_count = uint8_t(i + 1);
   }
@@ -592,7 +570,7 @@ D3D9Renderer::draw(const D3D9State &state, const D3D9DrawTargets &targets, const
   // Textures: generated mips are brought up to date before the pass opens.
   std::array<Rc<Texture>, kD3D9FFStageCount> textures;
   for (uint32_t i = 0; i < key.stage_count; i++) {
-    if (key.stages[i].texture == D3D9FFTexture::None)
+    if (key.stages[i].sampler.texture == D3D9TextureKind::None)
       continue;
     auto texture = state.textures[i].get();
     texture->prepareForSampling(device_);

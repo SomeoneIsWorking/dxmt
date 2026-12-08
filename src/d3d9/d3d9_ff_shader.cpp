@@ -1,4 +1,5 @@
 #include "d3d9_ff_shader.hpp"
+#include "d3d9_msl_prelude.hpp"
 #include <string_view>
 
 namespace dxmt {
@@ -17,9 +18,7 @@ D3D9FFKeyHash::operator()(const D3D9FFKey &key) const {
 
 namespace {
 
-constexpr std::string_view kPrelude = R"(#include <metal_stdlib>
-using namespace metal;
-
+constexpr std::string_view kStructs = R"(
 struct Light {
   float4 diffuse;
   float4 specular;
@@ -56,101 +55,21 @@ struct Constants {
   uint strides[16];
 };
 
-static float4 fetch_float1(device const uchar *p) { return float4(*(device const float *)p, 0, 0, 1); }
-static float4 fetch_float2(device const uchar *p) { return float4(*(device const packed_float2 *)p, 0, 1); }
-static float4 fetch_float3(device const uchar *p) { return float4(*(device const packed_float3 *)p, 1); }
-static float4 fetch_float4(device const uchar *p) { return float4(*(device const packed_float4 *)p); }
-static float4 fetch_d3dcolor(device const uchar *p) { return unpack_unorm4x8_to_float(*(device const uint *)p).zyxw; }
-static float4 fetch_ubyte4(device const uchar *p) { return float4(*(device const uchar4 *)p); }
-static float4 fetch_ubyte4n(device const uchar *p) { return unpack_unorm4x8_to_float(*(device const uint *)p); }
-static float4 fetch_short2(device const uchar *p) { return float4(float2(*(device const short2 *)p), 0, 1); }
-static float4 fetch_short4(device const uchar *p) { return float4(*(device const short4 *)p); }
-static float4 fetch_short2n(device const uchar *p) { return float4(max(float2(*(device const short2 *)p) / 32767.0, -1.0), 0, 1); }
-static float4 fetch_short4n(device const uchar *p) { return max(float4(*(device const short4 *)p) / 32767.0, -1.0); }
-static float4 fetch_ushort2n(device const uchar *p) { return float4(float2(*(device const ushort2 *)p) / 65535.0, 0, 1); }
-static float4 fetch_ushort4n(device const uchar *p) { return float4(*(device const ushort4 *)p) / 65535.0; }
-static float4 fetch_udec3(device const uchar *p) {
-  uint v = *(device const uint *)p;
-  return float4(v & 1023, (v >> 10) & 1023, (v >> 20) & 1023, 1);
-}
-static float4 fetch_dec3n(device const uchar *p) {
-  int v = *(device const int *)p;
-  int3 c = int3(v << 22, v << 12, v << 2) >> 22;
-  return float4(max(float3(c) / 511.0, -1.0), 1);
-}
-static float4 fetch_float16_2(device const uchar *p) { return float4(float2(*(device const half2 *)p), 0, 1); }
-static float4 fetch_float16_4(device const uchar *p) { return float4(*(device const half4 *)p); }
-
-static float fog_factor(uint mode, float d, constant Constants &c) {
-  if (mode == 3)
-    return saturate((c.fog_params.y - d) / (c.fog_params.y - c.fog_params.x));
-  if (mode == 1)
-    return saturate(exp(-d * c.fog_params.z));
-  float e = d * c.fog_params.z;
-  return saturate(exp(-e * e));
-}
 )";
-
-const char *
-FetchFunction(uint8_t type) {
-  switch (type) {
-  case D3DDECLTYPE_FLOAT1:
-    return "fetch_float1";
-  case D3DDECLTYPE_FLOAT2:
-    return "fetch_float2";
-  case D3DDECLTYPE_FLOAT3:
-    return "fetch_float3";
-  case D3DDECLTYPE_FLOAT4:
-    return "fetch_float4";
-  case D3DDECLTYPE_D3DCOLOR:
-    return "fetch_d3dcolor";
-  case D3DDECLTYPE_UBYTE4:
-    return "fetch_ubyte4";
-  case D3DDECLTYPE_UBYTE4N:
-    return "fetch_ubyte4n";
-  case D3DDECLTYPE_SHORT2:
-    return "fetch_short2";
-  case D3DDECLTYPE_SHORT4:
-    return "fetch_short4";
-  case D3DDECLTYPE_SHORT2N:
-    return "fetch_short2n";
-  case D3DDECLTYPE_SHORT4N:
-    return "fetch_short4n";
-  case D3DDECLTYPE_USHORT2N:
-    return "fetch_ushort2n";
-  case D3DDECLTYPE_USHORT4N:
-    return "fetch_ushort4n";
-  case D3DDECLTYPE_UDEC3:
-    return "fetch_udec3";
-  case D3DDECLTYPE_DEC3N:
-    return "fetch_dec3n";
-  case D3DDECLTYPE_FLOAT16_2:
-    return "fetch_float16_2";
-  case D3DDECLTYPE_FLOAT16_4:
-    return "fetch_float16_4";
-  default:
-    return nullptr;
-  }
-}
 
 std::string
 Num(uint32_t v) {
   return std::to_string(v);
 }
 
-// "fetch_x(stream_s + vid * c.strides[s] + offset)", or `fallback` when the input is absent.
 std::string
-Fetch(const D3D9FFInput &input, const char *fallback) {
-  auto fn = FetchFunction(input.type);
-  if (!fn)
-    return fallback;
-  return std::string(fn) + "(stream" + Num(input.stream) + " + vid * c.strides[" + Num(input.stream) + "] + " +
-         Num(input.offset) + ")";
+Fetch(const D3D9VertexInput &input, const char *fallback) {
+  return D3D9VertexFetch(input, "c.strides", fallback);
 }
 
 bool
 StageSamples(const D3D9FFStage &stage) {
-  return stage.texture != D3D9FFTexture::None;
+  return stage.sampler.texture != D3D9TextureKind::None;
 }
 
 // The vertex output, and the fragment input without the vertex-only members.
@@ -189,7 +108,7 @@ WriteVertexShader(std::string &s, const D3D9FFKey &key) {
   s += "vertex VOut d3d9_ff_vs(uint vid [[vertex_id]], constant Constants &c [[buffer(" +
        Num(kD3D9FFConstantsSlot) + ")]]";
   uint32_t streams = 0;
-  auto use = [&](const D3D9FFInput &input) {
+  auto use = [&](const D3D9VertexInput &input) {
     if (input.type != D3DDECLTYPE_UNUSED)
       streams |= 1u << input.stream;
   };
@@ -230,8 +149,7 @@ WriteVertexShader(std::string &s, const D3D9FFKey &key) {
   float4 view = c.world_view * pos;
   vpos = view.xyz / (view.w != 0.0 ? view.w : 1.0);
   float4 clip = c.projection * view;
-  clip.xy += float2(1.0 / c.viewport.z, -1.0 / c.viewport.w) * clip.w;
-  out.position = clip;
+  out.position = d3d9_pixel_center(clip, c.viewport);
 )";
     s += "  normal = (c.normal * float4(" + Fetch(key.normal, "float4(0)") + ".xyz, 0)).xyz;\n";
     if (key.normalize_normals)
@@ -283,8 +201,8 @@ WriteVertexShader(std::string &s, const D3D9FFKey &key) {
       // Table fog runs per pixel on the depth: eye distance for a perspective projection.
       s += "  out.fog = c.projection[2][3] != 0.0 ? clip.w : clip.z / clip.w;\n";
     } else if (key.fog_vertex_mode != D3DFOG_NONE) {
-      s += std::string("  out.fog = fog_factor(") + Num(key.fog_vertex_mode) + ", " +
-           (key.range_fog ? "length(vpos)" : "abs(vpos.z)") + ", c);\n";
+      s += std::string("  out.fog = d3d9_fog_factor(") + Num(key.fog_vertex_mode) + ", " +
+           (key.range_fog ? "length(vpos)" : "abs(vpos.z)") + ", c.fog_params);\n";
     } else {
       s += "  out.fog = color1.a;\n";
     }
@@ -348,45 +266,6 @@ WriteVertexShader(std::string &s, const D3D9FFKey &key) {
     }
   }
   s += "  return out;\n}\n\n";
-}
-
-const char *
-FilterName(uint8_t filter) {
-  return filter == D3DTEXF_POINT || filter == D3DTEXF_NONE ? "nearest" : "linear";
-}
-
-const char *
-AddressName(uint8_t address) {
-  switch (address) {
-  case D3DTADDRESS_MIRROR:
-  case D3DTADDRESS_MIRRORONCE:
-    return "mirrored_repeat";
-  case D3DTADDRESS_CLAMP:
-    return "clamp_to_edge";
-  case D3DTADDRESS_BORDER:
-    return "clamp_to_border";
-  default:
-    return "repeat";
-  }
-}
-
-void
-WriteSampler(std::string &s, uint32_t i, const D3D9FFStage &stage) {
-  static constexpr const char *kBorders[] = {"transparent_black", "opaque_black", "opaque_white"};
-  s += "  constexpr sampler smp" + Num(i) + "(coord::normalized";
-  s += std::string(", min_filter::") + FilterName(stage.min_filter);
-  s += std::string(", mag_filter::") + FilterName(stage.mag_filter);
-  s += std::string(", mip_filter::") +
-       (stage.mip_filter == D3DTEXF_NONE ? "none" : stage.mip_filter == D3DTEXF_POINT ? "nearest" : "linear");
-  s += std::string(", s_address::") + AddressName(stage.address[0]);
-  s += std::string(", t_address::") + AddressName(stage.address[1]);
-  s += std::string(", r_address::") + AddressName(stage.address[2]);
-  s += std::string(", border_color::") + kBorders[stage.border < 3 ? stage.border : 1];
-  if (stage.max_anisotropy > 1)
-    s += ", max_anisotropy(" + Num(stage.max_anisotropy) + ")";
-  if (stage.max_mip_level)
-    s += ", lod_clamp(" + Num(stage.max_mip_level) + ".0, MAXFLOAT)";
-  s += ");\n";
 }
 
 // The value of a D3DTA_* argument in stage `i`.
@@ -481,37 +360,15 @@ Op(uint8_t op, uint32_t i) {
   }
 }
 
-const char *
-CompareExpr(uint8_t func) {
-  switch (func) {
-  case D3DCMP_NEVER:
-    return "false";
-  case D3DCMP_LESS:
-    return "a < r";
-  case D3DCMP_EQUAL:
-    return "a == r";
-  case D3DCMP_LESSEQUAL:
-    return "a <= r";
-  case D3DCMP_GREATER:
-    return "a > r";
-  case D3DCMP_NOTEQUAL:
-    return "a != r";
-  case D3DCMP_GREATEREQUAL:
-    return "a >= r";
-  default:
-    return "true";
-  }
-}
-
 void
 WritePixelShader(std::string &s, const D3D9FFKey &key) {
   s += "fragment float4 d3d9_ff_ps(FIn in [[stage_in]], constant Constants &c [[buffer(" +
        Num(kD3D9FFConstantsSlot) + ")]]";
   for (uint32_t i = 0; i < key.stage_count; i++) {
     auto &stage = key.stages[i];
-    if (stage.texture == D3D9FFTexture::Tex2D)
+    if (stage.sampler.texture == D3D9TextureKind::Tex2D)
       s += ", texture2d<float> t" + Num(i) + " [[texture(" + Num(i) + ")]]";
-    else if (stage.texture == D3D9FFTexture::Cube)
+    else if (stage.sampler.texture == D3D9TextureKind::Cube)
       s += ", texturecube<float> t" + Num(i) + " [[texture(" + Num(i) + ")]]";
   }
   s += ") {\n";
@@ -522,16 +379,16 @@ WritePixelShader(std::string &s, const D3D9FFKey &key) {
     auto &stage = key.stages[i];
     s += "  {\n";
     if (StageSamples(stage)) {
-      WriteSampler(s, i, stage);
+      s += "  " + D3D9SamplerDeclaration("smp" + Num(i), stage.sampler) + "\n";
       std::string tc = "in.tc" + Num(i);
       bool projected = stage.transform_flags & D3DTTFF_PROJECTED;
       uint32_t count = stage.transform_flags & ~D3DTTFF_PROJECTED;
       if (projected && count >= 2)
         tc = "(" + tc + " / " + tc + "[" + Num(count - 1) + "])";
-      std::string coord = stage.texture == D3D9FFTexture::Cube ? tc + ".xyz" : tc + ".xy";
+      std::string coord = stage.sampler.texture == D3D9TextureKind::Cube ? tc + ".xyz" : tc + ".xy";
       s += "    float4 tex" + Num(i) + " = t" + Num(i) + ".sample(smp" + Num(i) + ", " + coord + ", bias(c.lod_bias[" +
            Num(i) + "].x));\n";
-      if (stage.alpha_one)
+      if (stage.sampler.alpha_one)
         s += "    tex" + Num(i) + ".a = 1.0;\n";
     } else {
       s += "    float4 tex" + Num(i) + " = float4(1);\n";
@@ -558,14 +415,14 @@ WritePixelShader(std::string &s, const D3D9FFKey &key) {
     s += "  current.rgb = saturate(current.rgb + specular.rgb);\n";
   if (key.fog_enable) {
     if (key.fog_table_mode != D3DFOG_NONE)
-      s += "  float f = fog_factor(" + Num(key.fog_table_mode) + ", in.fog, c);\n";
+      s += "  float f = d3d9_fog_factor(" + Num(key.fog_table_mode) + ", in.fog, c.fog_params);\n";
     else
       s += "  float f = saturate(in.fog);\n";
     s += "  current.rgb = mix(c.fog_color.rgb, current.rgb, f);\n";
   }
   if (key.alpha_func) {
-    s += "  { float a = round(current.a * 255.0);\n    float r = c.alpha_ref.x;\n";
-    s += std::string("    if (!(") + CompareExpr(key.alpha_func) + ")) discard_fragment(); }\n";
+    s += "  if (!d3d9_compare(" + Num(key.alpha_func) + ", round(current.a * 255.0), c.alpha_ref.x))\n";
+    s += "    discard_fragment();\n";
   }
   s += "  return current;\n}\n";
 }
@@ -574,7 +431,8 @@ WritePixelShader(std::string &s, const D3D9FFKey &key) {
 
 std::string
 D3D9GenerateFFShader(const D3D9FFKey &key) {
-  std::string s(kPrelude);
+  std::string s(D3D9MSLPrelude());
+  s += kStructs;
   s += "\n";
   WriteInterface(s, key, true);
   WriteInterface(s, key, false);

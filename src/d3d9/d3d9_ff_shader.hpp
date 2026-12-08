@@ -1,6 +1,8 @@
 #pragma once
 
 #include "d3d9.h"
+#include "d3d9_sampler_key.hpp"
+#include "d3d9_msl_prelude.hpp"
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -21,47 +23,26 @@ inline constexpr uint32_t kD3D9FFClipPlaneCount = 6;
 // Vertex streams take buffer slots 0-15; the constants sit after them in both stages.
 inline constexpr uint8_t kD3D9FFConstantsSlot = 16;
 
-// Where a vertex input comes from: D3DDECLTYPE_UNUSED when the layout doesn't have it.
-struct D3D9FFInput {
-  uint8_t stream;
-  uint8_t type;
-  uint16_t offset;
-};
-
-enum class D3D9FFTexture : uint8_t {
-  None,
-  Tex2D,
-  Cube,
-};
-
 struct D3D9FFStage {
   uint8_t color_op;
   uint8_t color_arg[3]; // D3DTSS_COLORARG0, 1, 2
   uint8_t alpha_op;
   uint8_t alpha_arg[3];
   uint8_t result_temp; // D3DTSS_RESULTARG is D3DTA_TEMP
-  D3D9FFTexture texture;
-  uint8_t alpha_one; // the texture's format has no alpha: sampled alpha reads 1
   uint8_t coord_index;
   uint8_t coord_gen;        // D3DTSS_TCI_* >> 16
   uint8_t transform_flags;  // D3DTSS_TEXTURETRANSFORMFLAGS
   uint8_t coord_components; // of the texture coordinate input, 1-4
-  uint8_t min_filter;
-  uint8_t mag_filter;
-  uint8_t mip_filter;
-  uint8_t address[3];
-  uint8_t border; // 0 transparent black, 1 opaque black, 2 opaque white
-  uint8_t max_anisotropy;
-  uint8_t max_mip_level;
+  D3D9SamplerKey sampler;   // texture None when the stage doesn't sample
 };
 
 // Compared and hashed as bytes, so it is always built from a zeroed value.
 struct D3D9FFKey {
-  D3D9FFInput position;
-  D3D9FFInput normal;
-  D3D9FFInput color[2];
-  D3D9FFInput psize;
-  D3D9FFInput texcoord[8];
+  D3D9VertexInput position;
+  D3D9VertexInput normal;
+  D3D9VertexInput color[2];
+  D3D9VertexInput psize;
+  D3D9VertexInput texcoord[8];
   uint8_t pretransformed;
   uint8_t lighting;
   uint8_t normalize_normals;

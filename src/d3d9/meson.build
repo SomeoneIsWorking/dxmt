@@ -12,6 +12,7 @@ d3d9_core_src = [
   'd3d9_swapchain.cpp',
   'd3d9_surface.cpp',
   'd3d9_texture.cpp',
+  'd3d9_msl_prelude.cpp',
   'd3d9_image.cpp',
   'd3d9_format.cpp',
   'd3d9_buffer.cpp',
@@ -24,6 +25,7 @@ d3d9_core_src = [
   'd3d9_ff_shader.cpp',
   'd3d9_pipelines.cpp',
   'd3d9_renderer.cpp',
+  'd3d9_sampler_key.cpp',
   'd3d9_display.cpp',
 ]
 
