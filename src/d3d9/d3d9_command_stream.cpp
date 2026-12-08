@@ -13,13 +13,16 @@ D3D9CommandStream::beginRender(const D3D9RenderTargets &targets) {
   targets_ = targets;
   render_open_ = true;
   emit([targets](ArgumentEncodingContext &ctx) {
-    auto &info = *ctx.startRenderPass(targets.depth_planes, 0, 1, 0);
-    auto &color = info.colors[0];
-    color.attachment = ctx.access<PipelineStage::Pixel>(targets.color, targets.color_view, ResourceAccess::ReadWrite);
-    color.depth_plane = 0;
-    color.load_action = WMTLoadActionLoad;
-    color.store_action = WMTStoreActionStore;
-    info.tile_barrier_pso_key.color_formats[0] = targets.color->pixelFormat(targets.color_view);
+    auto &info = *ctx.startRenderPass(targets.depth_planes, 0, targets.color ? 1 : 0, 0);
+    if (targets.color) {
+      auto &color = info.colors[0];
+      color.attachment =
+          ctx.access<PipelineStage::Pixel>(targets.color, targets.color_view, ResourceAccess::ReadWrite);
+      color.depth_plane = 0;
+      color.load_action = WMTLoadActionLoad;
+      color.store_action = WMTStoreActionStore;
+      info.tile_barrier_pso_key.color_formats[0] = targets.color->pixelFormat(targets.color_view);
+    }
     if (targets.depth_planes & 1) {
       auto &depth = info.depth;
       depth.attachment = ctx.access<PipelineStage::Pixel>(targets.depth, targets.depth_view, ResourceAccess::ReadWrite);
@@ -33,8 +36,10 @@ D3D9CommandStream::beginRender(const D3D9RenderTargets &targets) {
       stencil.load_action = WMTLoadActionLoad;
       stencil.store_action = WMTStoreActionStore;
     }
-    info.render_target_width = targets.color->width(targets.color_view);
-    info.render_target_height = targets.color->height(targets.color_view);
+    auto &sized = targets.color ? targets.color : targets.depth;
+    auto &sized_view = targets.color ? targets.color_view : targets.depth_view;
+    info.render_target_width = sized->width(sized_view);
+    info.render_target_height = sized->height(sized_view);
     info.render_target_array_length = 0;
     info.default_raster_sample_count = 1;
     info.tile_barrier_pso_key.raster_sample_count = 1;

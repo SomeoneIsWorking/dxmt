@@ -68,6 +68,7 @@ MTLD3D9Device::initialize(const D3DPRESENT_PARAMETERS &params) {
       return hr;
     }
     auto_depth_stencil_ = depth;
+    depth->Release();
   }
   resetState();
   return D3D_OK;

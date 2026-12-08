@@ -145,6 +145,8 @@ public:
       const RECT *pDestRect, D3DTEXTUREFILTERTYPE Filter
   ) override;
   HRESULT STDMETHODCALLTYPE ColorFill(IDirect3DSurface9 *pSurface, const RECT *pRect, D3DCOLOR color) override;
+  // Fills a rectangle of a depth surface with `z`, for DirectDraw's depth-fill blit.
+  HRESULT fillDepth(MTLD3D9Surface *surface, const RECT &rect, float z);
   HRESULT STDMETHODCALLTYPE CreateOffscreenPlainSurface(
       UINT Width, UINT Height, D3DFORMAT Format, D3DPOOL Pool, IDirect3DSurface9 **ppSurface, HANDLE *pSharedHandle
   ) override;

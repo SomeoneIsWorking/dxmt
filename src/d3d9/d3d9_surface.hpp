@@ -84,7 +84,7 @@ private:
   void *dc_bits_ = nullptr;
 };
 
-// Creates a standalone surface.
+// Creates a standalone surface, returned with one reference for the caller, as D3D9CreateTexture does.
 HRESULT D3D9CreateSurface(
     MTLD3D9Device *device, UINT width, UINT height, D3DFORMAT format, DWORD usage, D3DPOOL pool,
     MTLD3D9Surface **ppSurface

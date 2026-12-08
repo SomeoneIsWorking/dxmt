@@ -179,4 +179,15 @@ MTLD3D9Device::ColorFill(IDirect3DSurface9 *pSurface, const RECT *pRect, D3DCOLO
   return D3D_OK;
 }
 
+HRESULT
+MTLD3D9Device::fillDepth(MTLD3D9Surface *surface, const RECT &rect, float z) {
+  if (!surface || !surface->texture() || !surface->image()->format().depth)
+    return D3DERR_INVALIDCALL;
+  if (!RectInside(rect, surface->width(), surface->height()))
+    return D3DERR_INVALIDCALL;
+  renderer_->fillRects({nullptr, surface}, {rect}, D3DCLEAR_ZBUFFER, 0, z, 0);
+  surface->image()->gpuWrote(surface->subresource());
+  return D3D_OK;
+}
+
 } // namespace dxmt

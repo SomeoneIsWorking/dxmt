@@ -27,7 +27,7 @@ struct D3D9DrawCall {
 
 // The render targets a draw writes.
 struct D3D9DrawTargets {
-  MTLD3D9Surface *color;
+  MTLD3D9Surface *color; // null only for a depth fill
   MTLD3D9Surface *depth; // may be null
 };
 

@@ -114,7 +114,7 @@ MTLD3D9Device::CreateRenderTargetEx(
       D3D9CreateSurface(this, Width, Height, Format, Usage | D3DUSAGE_RENDERTARGET, D3DPOOL_DEFAULT, &surface);
   if (FAILED(hr))
     return hr;
-  *ppSurface = ref(surface);
+  *ppSurface = surface;
   return D3D_OK;
 }
 
@@ -144,10 +144,10 @@ MTLD3D9Device::CreateDepthStencilSurfaceEx(
   if (FAILED(hr))
     return hr;
   if (!surface->image()->format().depth) {
-    delete surface;
+    surface->Release();
     return D3DERR_INVALIDCALL;
   }
-  *ppSurface = ref(surface);
+  *ppSurface = surface;
   return D3D_OK;
 }
 
@@ -172,7 +172,7 @@ MTLD3D9Device::CreateOffscreenPlainSurfaceEx(
   HRESULT hr = D3D9CreateSurface(this, Width, Height, Format, Usage, Pool, &surface);
   if (FAILED(hr))
     return hr;
-  *ppSurface = ref(surface);
+  *ppSurface = surface;
   return D3D_OK;
 }
 

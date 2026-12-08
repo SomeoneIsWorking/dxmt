@@ -1,7 +1,7 @@
 d3d9_res = wrc_generator.process('version.rc')
 
-d3d9_src = [
-  'd3d9_main.cpp',
+# the core is shared with ddraw, which runs DirectDraw and Direct3D 1-7 on it
+d3d9_core_src = [
   'd3d9_interface.cpp',
   'd3d9_device.cpp',
   'd3d9_device_resources.cpp',
@@ -30,13 +30,22 @@ d3d9_src = [
 d3d9_ld_args      = ['-L' + windows_native_install_dir] # a nice trick to force relink
 d3d9_link_depends = []
 
-d3d9_dll = shared_library('d3d9', d3d9_src, d3d9_res,
+d3d9_core_deps = [ airconv_forward_dep, dxmt_dep, winemetal_dep, util_dep ]
+
+d3d9_core_lib = static_library('d3d9_core', d3d9_core_src,
+  dependencies        : d3d9_core_deps,
+  include_directories : [ dxmt_include_path ],
+)
+
+d3d9_core_dep = declare_dependency(
+  link_with           : d3d9_core_lib,
+  dependencies        : d3d9_core_deps,
+  include_directories : include_directories('.'),
+)
+
+d3d9_dll = shared_library('d3d9', 'd3d9_main.cpp', d3d9_res,
   name_prefix         : '',
-  dependencies        : [
-    airconv_forward_dep,
-    dxmt_dep,
-    winemetal_dep,
-    util_dep ],
+  dependencies        : [ d3d9_core_dep ],
   include_directories : [ dxmt_include_path ],
   install             : true,
   install_dir         : windows_native_install_dir,

@@ -210,9 +210,9 @@ struct VertexBinding {
 struct IndexBinding {
   Rc<Buffer> buffer;
   WMT::Buffer staging;
-  uint64_t offset;
-  uint32_t length;
-  WMTIndexType type;
+  uint64_t offset = 0;
+  uint32_t length = 0;
+  WMTIndexType type = WMTIndexTypeUInt16;
 };
 
 } // namespace
@@ -222,8 +222,10 @@ D3D9Renderer::D3D9Renderer(MTLD3D9Device *device) : device_(device), pipelines_(
 void
 D3D9Renderer::beginPass(const D3D9DrawTargets &targets) {
   D3D9RenderTargets rt;
-  rt.color = targets.color->texture();
-  rt.color_view = targets.color->view();
+  if (targets.color) {
+    rt.color = targets.color->texture();
+    rt.color_view = targets.color->view();
+  }
   if (targets.depth && targets.depth->texture()) {
     auto &format = targets.depth->image()->format();
     rt.depth = targets.depth->texture();
@@ -237,7 +239,7 @@ D3D9OutputKey
 D3D9Renderer::outputKey(const D3D9State *state, const D3D9DrawTargets &targets, bool write_color) const {
   D3D9OutputKey key;
   std::memset(&key, 0, sizeof(key));
-  key.color_format = targets.color->texture()->pixelFormat();
+  key.color_format = targets.color ? targets.color->texture()->pixelFormat() : WMTPixelFormatInvalid;
   if (targets.depth && targets.depth->texture()) {
     auto &format = targets.depth->image()->format();
     if (format.depth)
@@ -245,7 +247,7 @@ D3D9Renderer::outputKey(const D3D9State *state, const D3D9DrawTargets &targets, 
     if (format.stencil)
       key.stencil_format = format.pixel_format;
   }
-  bool no_alpha = D3D9FormatHasNoAlpha(targets.color->image()->desc().format);
+  bool no_alpha = targets.color && D3D9FormatHasNoAlpha(targets.color->image()->desc().format);
   key.src_rgb = key.src_alpha = WMTBlendFactorOne;
   key.dst_rgb = key.dst_alpha = WMTBlendFactorZero;
   key.op_rgb = key.op_alpha = WMTBlendOperationAdd;
@@ -823,10 +825,11 @@ D3D9Renderer::fillRects(
   }
   WMT::DepthStencilState dsso = pipelines_.depthStencil(ds);
 
-  uint32_t width = targets.color->width(), height = targets.color->height();
+  auto *sized = targets.color ? targets.color : targets.depth;
+  uint32_t width = sized->width(), height = sized->height();
   std::vector<float> data(8 + rects.size() * 4);
   ColorToFloat4(color, data.data());
-  if (D3D9FormatHasNoAlpha(targets.color->image()->desc().format))
+  if (targets.color && D3D9FormatHasNoAlpha(targets.color->image()->desc().format))
     data[3] = 1.0f;
   data[4] = z;
   for (size_t i = 0; i < rects.size(); i++) {

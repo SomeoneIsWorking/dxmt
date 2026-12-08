@@ -218,7 +218,7 @@ D3D9CreateSurface(
   HRESULT hr = D3D9Image::create(device, {format, pool, usage, width, height, 1, 1}, image);
   if (FAILED(hr))
     return hr;
-  *ppSurface = new MTLD3D9Surface(device, std::move(image), 0, nullptr);
+  *ppSurface = ref(new MTLD3D9Surface(device, std::move(image), 0, nullptr));
   return D3D_OK;
 }
 

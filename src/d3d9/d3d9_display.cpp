@@ -55,43 +55,54 @@ D3D9CurrentDisplayMode(D3DDISPLAYMODEEX &mode) {
 }
 
 D3D9Display::~D3D9Display() {
-  leaveFullscreen();
+  restore();
 }
 
 HRESULT
 D3D9Display::apply(HWND window, const D3DPRESENT_PARAMETERS &params) {
   if (params.Windowed) {
-    leaveFullscreen();
+    restore();
     return D3D_OK;
   }
   if (!params.BackBufferWidth || !params.BackBufferHeight)
     return D3DERR_INVALIDCALL;
+  HRESULT hr = setMode(params.BackBufferWidth, params.BackBufferHeight, params.FullScreen_RefreshRateInHz);
+  if (FAILED(hr))
+    return hr;
+  cover(window);
+  return D3D_OK;
+}
 
+HRESULT
+D3D9Display::setMode(UINT width, UINT height, UINT refresh) {
   DEVMODEW devmode = {};
   devmode.dmSize = sizeof(devmode);
-  devmode.dmPelsWidth = params.BackBufferWidth;
-  devmode.dmPelsHeight = params.BackBufferHeight;
+  devmode.dmPelsWidth = width;
+  devmode.dmPelsHeight = height;
   devmode.dmBitsPerPel = 32;
   devmode.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_BITSPERPEL;
-  if (params.FullScreen_RefreshRateInHz) {
-    devmode.dmDisplayFrequency = params.FullScreen_RefreshRateInHz;
+  if (refresh) {
+    devmode.dmDisplayFrequency = refresh;
     devmode.dmFields |= DM_DISPLAYFREQUENCY;
   }
   LONG result = ChangeDisplaySettingsExW(nullptr, &devmode, nullptr, CDS_FULLSCREEN, nullptr);
   if (result != DISP_CHANGE_SUCCESSFUL) {
-    ERR("d3d9: can't set the display to ", params.BackBufferWidth, "x", params.BackBufferHeight, ": ", result);
+    ERR("d3d9: can't set the display to ", width, "x", height, ": ", result);
     return D3DERR_NOTAVAILABLE;
   }
+  mode_set_ = true;
+  return D3D_OK;
+}
 
-  if (!fullscreen_ || window_ != window) {
+void
+D3D9Display::cover(HWND window) {
+  if (window_ != window) {
     restoreWindow();
     window_ = window;
     style_ = GetWindowLongW(window, GWL_STYLE);
     exstyle_ = GetWindowLongW(window, GWL_EXSTYLE);
     GetWindowRect(window, &rect_);
   }
-  fullscreen_ = true;
-
   MONITORINFO monitor = {};
   monitor.cbSize = sizeof(monitor);
   GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTOPRIMARY), &monitor);
@@ -102,15 +113,14 @@ D3D9Display::apply(HWND window, const D3DPRESENT_PARAMETERS &params) {
       window, HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top,
       SWP_FRAMECHANGED | SWP_SHOWWINDOW | SWP_NOACTIVATE
   );
-  return D3D_OK;
 }
 
 void
-D3D9Display::leaveFullscreen() {
-  if (!fullscreen_)
-    return;
-  fullscreen_ = false;
-  ChangeDisplaySettingsExW(nullptr, nullptr, nullptr, 0, nullptr);
+D3D9Display::restore() {
+  if (mode_set_) {
+    mode_set_ = false;
+    ChangeDisplaySettingsExW(nullptr, nullptr, nullptr, 0, nullptr);
+  }
   restoreWindow();
 }
 
