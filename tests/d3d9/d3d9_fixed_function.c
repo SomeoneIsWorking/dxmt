@@ -1,7 +1,7 @@
 /*
  * d3d9 front end, milestone 2 test: each case draws into its own 64x64 tile of a 256x256 back
- * buffer, then one GetRenderTargetData read checks a pixel or more per tile, and one Present
- * shows the grid (the DXMT frame probe picks it up).
+ * buffer, then one GetRenderTargetData read checks a pixel or more per tile, and three Presents
+ * show the grid (the DXMT frame probe picks it up).
  *
  *   row 0: textured quad (point-filtered 2x2), alpha blend, transformed draw in a viewport,
  *          depth test
@@ -194,9 +194,9 @@ main(void) {
   draw_tile_quad(1, 0, 0, 0.5f, 0x80ff0000);
   IDirect3DDevice9_SetRenderState(device, D3DRS_ALPHABLENDENABLE, FALSE);
 
-  /* (2,0) a transformed quad filling clip space, drawn through a viewport on the tile */
+  /* (2,0) a transformed quad filling clip space, drawn through a viewport 8 pixels inside the tile */
   {
-    D3DVIEWPORT9 vp = {2 * TILE, 0, TILE, TILE, 0.0f, 1.0f}, full = {0, 0, SIZE, SIZE, 0.0f, 1.0f};
+    D3DVIEWPORT9 vp = {2 * TILE + 8, 8, TILE - 16, TILE - 16, 0.0f, 1.0f}, full = {0, 0, SIZE, SIZE, 0.0f, 1.0f};
     D3DMATRIX identity = {{{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}}};
     struct xyz_vertex quad[4] = {
         {-1.0f, 1.0f, 0.5f, 0xff00c000},
@@ -392,7 +392,7 @@ main(void) {
         {"texture white", 48, 48, 0xffffff, 0},
         {"alpha blend", TILE + 32, 32, 0x80007f, 2},
         {"viewport transform", 2 * TILE + 32, 32, 0x00c000, 0},
-        {"viewport edge", 2 * TILE - 2, 32, CLEAR_COLOR & 0xffffff, 0},
+        {"viewport edge", 2 * TILE + 4, 32, CLEAR_COLOR & 0xffffff, 0},
         {"depth near", 3 * TILE + 48, 32, 0xff0000, 0},
         {"depth nearer", 3 * TILE + 16, 32, 0xffff00, 0},
         {"StretchRect", 32, TILE + 32, 0x00ffff, 0},
@@ -423,8 +423,12 @@ main(void) {
   } else {
     ok = 0;
   }
-  check(IDirect3DDevice9_Present(device, NULL, NULL, NULL, NULL), "Present");
-  pump();
+  /* a few presents, so the frame probe sees the grid more than once */
+  for (i = 0; i < 3; i++) {
+    check(IDirect3DDevice9_Present(device, NULL, NULL, NULL, NULL), "Present");
+    pump();
+    Sleep(100);
+  }
 
 out:
   if (block)
