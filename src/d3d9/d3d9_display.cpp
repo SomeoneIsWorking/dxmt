@@ -24,7 +24,8 @@ ModeFromDevmode(const DEVMODEW &devmode) {
 std::vector<D3DDISPLAYMODEEX>
 D3D9DisplayModes(D3DFORMAT format) {
   std::vector<D3DDISPLAYMODEEX> modes;
-  if (format != D3DFMT_X8R8G8B8)
+  // the 16-bit modes are the 32-bit ones, emulated
+  if (format != D3DFMT_X8R8G8B8 && format != D3DFMT_R5G6B5 && format != D3DFMT_X1R5G5B5)
     return modes;
   DEVMODEW devmode = {};
   devmode.dmSize = sizeof(devmode);
@@ -32,6 +33,7 @@ D3D9DisplayModes(D3DFORMAT format) {
     if (devmode.dmBitsPerPel != 32)
       continue;
     auto mode = ModeFromDevmode(devmode);
+    mode.Format = format;
     auto same = [&](const D3DDISPLAYMODEEX &m) {
       return m.Width == mode.Width && m.Height == mode.Height && m.RefreshRate == mode.RefreshRate;
     };

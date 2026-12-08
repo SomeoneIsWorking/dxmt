@@ -33,7 +33,8 @@ private:
   RECT rect_ = {};
 };
 
-// The display's modes in `format`, by width, height and refresh rate.
+// The display's modes in `format`, by width, height and refresh rate; the 16-bit formats list the
+// 32-bit modes, emulated.
 std::vector<D3DDISPLAYMODEEX> D3D9DisplayModes(D3DFORMAT format);
 
 bool D3D9CurrentDisplayMode(D3DDISPLAYMODEEX &mode);

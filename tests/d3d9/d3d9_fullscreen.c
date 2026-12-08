@@ -1,7 +1,9 @@
 /*
  * d3d9 front end: a full-screen device. The adapter lists 800x600 among its modes; creating a
  * full-screen 800x600 device switches the display to it and makes the window a screen-sized popup; a
- * Clear reads back; releasing the device puts the display mode back.
+ * Clear reads back; releasing the device puts the display mode back. With the argument 16 the same
+ * runs in R5G6B5, a mode Windows offers and the Mac display emulates: the display stays 32-bit and
+ * the 16-bit back buffer is converted when shown.
  *
  * Run it inside a Wine virtual desktop (tests/desktop_run.py --exe), where a mode switch resizes the
  * virtual desktop and nothing else.
@@ -14,6 +16,7 @@
 #include <windows.h>
 #include <d3d9.h>
 #include <stdio.h>
+#include <string.h>
 
 #define WIDTH 800
 #define HEIGHT 600
@@ -37,7 +40,9 @@ pump(void) {
 }
 
 int
-main(void) {
+main(int argc, char **argv) {
+  int bits16 = argc > 1 && !strcmp(argv[1], "16");
+  D3DFORMAT format = bits16 ? D3DFMT_R5G6B5 : D3DFMT_X8R8G8B8;
   WNDCLASSA wc = {0};
   HWND hwnd;
   IDirect3D9 *d3d;
@@ -68,9 +73,11 @@ main(void) {
   }
   IDirect3D9_GetAdapterDisplayMode(d3d, 0, &before);
   printf("display before: %ux%u\n", before.Width, before.Height);
-  count = IDirect3D9_GetAdapterModeCount(d3d, 0, D3DFMT_X8R8G8B8);
+  expect(SUCCEEDED(IDirect3D9_CheckDeviceType(d3d, 0, D3DDEVTYPE_HAL, format, format, FALSE)),
+         "full-screen device type available");
+  count = IDirect3D9_GetAdapterModeCount(d3d, 0, format);
   for (i = 0; i < count; i++) {
-    if (SUCCEEDED(IDirect3D9_EnumAdapterModes(d3d, 0, D3DFMT_X8R8G8B8, i, &mode)) && mode.Width == WIDTH &&
+    if (SUCCEEDED(IDirect3D9_EnumAdapterModes(d3d, 0, format, i, &mode)) && mode.Format == format && mode.Width == WIDTH &&
         mode.Height == HEIGHT)
       listed = 1;
   }
@@ -79,7 +86,7 @@ main(void) {
 
   pp.Windowed = FALSE;
   pp.SwapEffect = D3DSWAPEFFECT_DISCARD;
-  pp.BackBufferFormat = D3DFMT_X8R8G8B8;
+  pp.BackBufferFormat = format;
   pp.BackBufferWidth = WIDTH;
   pp.BackBufferHeight = HEIGHT;
   pp.BackBufferCount = 1;
@@ -104,13 +111,18 @@ main(void) {
 
   IDirect3DDevice9_Clear(device, 0, NULL, D3DCLEAR_TARGET, CLEAR_COLOR, 1.0f, 0);
   if (SUCCEEDED(IDirect3DDevice9_GetBackBuffer(device, 0, 0, D3DBACKBUFFER_TYPE_MONO, &backbuffer)) &&
-      SUCCEEDED(IDirect3DDevice9_CreateOffscreenPlainSurface(device, WIDTH, HEIGHT, D3DFMT_X8R8G8B8, D3DPOOL_SYSTEMMEM,
+      SUCCEEDED(IDirect3DDevice9_CreateOffscreenPlainSurface(device, WIDTH, HEIGHT, format, D3DPOOL_SYSTEMMEM,
                                                              &sysmem, NULL)) &&
       SUCCEEDED(IDirect3DDevice9_GetRenderTargetData(device, backbuffer, sysmem)) &&
       SUCCEEDED(IDirect3DSurface9_LockRect(sysmem, &locked, NULL, D3DLOCK_READONLY))) {
-    DWORD pixel = *(const DWORD *)((const BYTE *)locked.pBits + 300 * locked.Pitch + 400 * 4) & 0xffffff;
-    printf("pixel (400,300): 0x%06lx\n", (unsigned long)pixel);
-    expect(pixel == (CLEAR_COLOR & 0xffffff), "clear color read back");
+    const BYTE *row = (const BYTE *)locked.pBits + 300 * locked.Pitch;
+    DWORD pixel = bits16 ? *(const WORD *)(row + 400 * 2) : *(const DWORD *)(row + 400 * 4) & 0xffffff;
+    /* the clear colour in 5-6-5, each channel rounded to the nearest step as the GPU converts it */
+    DWORD r5 = (((CLEAR_COLOR >> 16) & 0xff) * 31 + 127) / 255, g6 = (((CLEAR_COLOR >> 8) & 0xff) * 63 + 127) / 255,
+          b5 = ((CLEAR_COLOR & 0xff) * 31 + 127) / 255;
+    DWORD want = bits16 ? (r5 << 11) | (g6 << 5) | b5 : CLEAR_COLOR & 0xffffff;
+    printf("pixel (400,300): 0x%06lx expected 0x%06lx\n", (unsigned long)pixel, (unsigned long)want);
+    expect(pixel == want, "clear color read back");
     IDirect3DSurface9_UnlockRect(sysmem);
   } else {
     expect(0, "read back");

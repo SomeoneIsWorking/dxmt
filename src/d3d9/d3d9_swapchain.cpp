@@ -46,8 +46,10 @@ MTLD3D9SwapChain::initialize() {
   }
 
   presenter_ = Rc(new Presenter(device_->mtlDevice(), layer_weak_, device_->queue().cmd_library, 1.0f, 1));
+  // a Metal layer holds only 8-bit-per-channel and wider formats; the presenter's shader draws a 16-bit
+  // back buffer into it
   presenter_->changeLayerProperties(
-      format_info.pixel_format, WMTColorSpaceSRGB, params_.BackBufferWidth, params_.BackBufferHeight, 1
+      WMTPixelFormatBGRA8Unorm, WMTColorSpaceSRGB, params_.BackBufferWidth, params_.BackBufferHeight, 1
   );
 
   D3D9Image::Desc desc = {params_.BackBufferFormat, D3DPOOL_DEFAULT, D3DUSAGE_RENDERTARGET,

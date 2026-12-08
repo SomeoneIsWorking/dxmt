@@ -23,14 +23,38 @@ CreateD3D9(bool extended, IDirect3D9Ex **ppDirect3D9Ex) {
   return D3D_OK;
 }
 
+// Windows' display formats. The 16-bit ones are emulated: the display stays 32-bit and the presenter
+// converts the 16-bit back buffer when it draws it.
 static bool
 IsSupportedDisplayFormat(D3DFORMAT format) {
-  return format == D3DFMT_X8R8G8B8;
+  return format == D3DFMT_X8R8G8B8 || format == D3DFMT_R5G6B5 || format == D3DFMT_X1R5G5B5;
 }
 
 static bool
 IsSupportedBackBufferFormat(D3DFORMAT format, bool windowed) {
-  return format == D3DFMT_X8R8G8B8 || format == D3DFMT_A8R8G8B8 || (windowed && format == D3DFMT_UNKNOWN);
+  switch (format) {
+  case D3DFMT_X8R8G8B8:
+  case D3DFMT_A8R8G8B8:
+  case D3DFMT_R5G6B5:
+  case D3DFMT_X1R5G5B5:
+  case D3DFMT_A1R5G5B5:
+    return true;
+  default:
+    return windowed && format == D3DFMT_UNKNOWN;
+  }
+}
+
+// A full-screen back buffer has the display format's layout, with or without alpha.
+static bool
+BackBufferMatchesDisplay(D3DFORMAT display, D3DFORMAT back_buffer) {
+  switch (display) {
+  case D3DFMT_X8R8G8B8:
+    return back_buffer == D3DFMT_X8R8G8B8 || back_buffer == D3DFMT_A8R8G8B8;
+  case D3DFMT_X1R5G5B5:
+    return back_buffer == D3DFMT_X1R5G5B5 || back_buffer == D3DFMT_A1R5G5B5;
+  default:
+    return back_buffer == display;
+  }
 }
 
 MTLD3D9Interface::MTLD3D9Interface(bool extended, WMT::Device device) : extended_(extended), device_(device) {}
@@ -115,8 +139,12 @@ MTLD3D9Interface::CheckDeviceType(
 ) {
   if (Adapter != 0)
     return D3DERR_INVALIDCALL;
-  if (!IsSupportedDisplayFormat(AdapterFormat) || !IsSupportedBackBufferFormat(BackBufferFormat, bWindowed))
+  if (!IsSupportedDisplayFormat(AdapterFormat) || !IsSupportedBackBufferFormat(BackBufferFormat, bWindowed) ||
+      (!bWindowed && !BackBufferMatchesDisplay(AdapterFormat, BackBufferFormat))) {
+    WARN("d3d9: CheckDeviceType: no display ", AdapterFormat, " with back buffer ", BackBufferFormat,
+         bWindowed ? " windowed" : " full screen");
     return D3DERR_NOTAVAILABLE;
+  }
   return D3D_OK;
 }
 
