@@ -66,6 +66,17 @@ D3D9DeclTypeSize(BYTE type) {
   }
 }
 
+uint32_t
+D3D9FVFStride(DWORD fvf) {
+  std::vector<D3DVERTEXELEMENT9> elements;
+  if (!D3D9ElementsFromFVF(fvf, elements))
+    return 0;
+  uint32_t stride = 0;
+  for (auto &e : elements)
+    stride = std::max(stride, uint32_t(e.Offset) + D3D9DeclTypeSize(e.Type));
+  return stride;
+}
+
 bool
 D3D9ElementsFromFVF(DWORD fvf, std::vector<D3DVERTEXELEMENT9> &out) {
   out.clear();

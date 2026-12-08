@@ -37,6 +37,9 @@ private:
 // The elements an FVF code describes, all in stream 0; false for a code that isn't valid.
 bool D3D9ElementsFromFVF(DWORD fvf, std::vector<D3DVERTEXELEMENT9> &out);
 
+// The size in bytes of one vertex of an FVF code, or 0 for a code that isn't valid.
+uint32_t D3D9FVFStride(DWORD fvf);
+
 // The size in bytes of one element of a D3DDECLTYPE, or 0 for an unknown type.
 uint32_t D3D9DeclTypeSize(BYTE type);
 

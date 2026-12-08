@@ -9,6 +9,8 @@ ddraw_src = [
   'ddraw_clipper.cpp',
   'ddraw_palette.cpp',
   'ddraw_format.cpp',
+  'ddraw_d3d7.cpp',
+  'ddraw_device7.cpp',
 ]
 
 ddraw_ld_args = ['-L' + windows_native_install_dir] # a nice trick to force relink

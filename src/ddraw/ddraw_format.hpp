@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ddraw_guids.hpp"
+#include "ddraw_include.hpp"
 #include "d3d9.h"
 
 namespace dxmt {

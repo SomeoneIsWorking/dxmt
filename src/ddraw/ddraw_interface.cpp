@@ -122,6 +122,8 @@ MTLDDraw::QueryInterface(REFIID riid, void **ppvObject) {
     *ppvObject = static_cast<IDirectDraw2 *>(this);
   else if (riid == __uuidof(IDirectDraw))
     *ppvObject = static_cast<IDirectDraw *>(this);
+  else if (riid == __uuidof(d3d7::IDirect3D7))
+    *ppvObject = static_cast<d3d7::IDirect3D7 *>(this);
   if (!*ppvObject) {
     WARN("ddraw: QueryInterface for an unknown interface ", str::format(riid));
     return E_NOINTERFACE;

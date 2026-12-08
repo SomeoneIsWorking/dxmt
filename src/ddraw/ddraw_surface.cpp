@@ -318,8 +318,9 @@ MTLDDrawSurface::createCore() {
     return DDERR_NODIRECTDRAWHW;
   DWORD caps = desc_.ddsCaps.dwCaps;
   bool depth = IsDepthFormat(format_);
-  // P8 pixels are indices into a ddraw palette: they stay on the CPU and convert when shown
-  bool cpu = (caps & DDSCAPS_SYSTEMMEMORY) || format_ == D3DFMT_P8;
+  // P8 pixels are indices into a ddraw palette: they stay on the CPU and convert when shown. A 3D
+  // device draws on the GPU, so its target stays there whichever memory was asked for.
+  bool cpu = format_ == D3DFMT_P8 || ((caps & DDSCAPS_SYSTEMMEMORY) && !(caps & DDSCAPS_3DDEVICE));
   D3DPOOL pool = cpu ? D3DPOOL_SYSTEMMEM : D3DPOOL_DEFAULT;
   DWORD usage = 0;
   if (!cpu)
@@ -341,6 +342,7 @@ MTLDDrawSurface::createCore() {
       chain_[level]->core_ = static_cast<MTLD3D9Surface *>(surface);
       surface->Release();
     }
+    texture_ = base;
     base->Release();
   } else {
     for (auto *s : chain_) {
@@ -725,6 +727,15 @@ MTLDDrawSurface::flip(MTLDDrawSurface *target, DWORD flags) {
   if (isPrimary())
     ddraw_->presentPrimary();
   return DD_OK;
+}
+
+MTLDDrawSurface *
+MTLDDrawSurface::depthAttached() const {
+  for (auto *s : attached_) {
+    if (s->desc_.ddsCaps.dwCaps & DDSCAPS_ZBUFFER)
+      return s;
+  }
+  return nullptr;
 }
 
 HRESULT

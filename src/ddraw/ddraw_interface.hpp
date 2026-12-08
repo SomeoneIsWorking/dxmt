@@ -6,7 +6,7 @@
 #include "d3d9_display.hpp"
 #include "d3d9_interface.hpp"
 #include "d3d9_swapchain.hpp"
-#include "ddraw_guids.hpp"
+#include "ddraw_include.hpp"
 #include <vector>
 
 namespace dxmt {
@@ -21,11 +21,12 @@ struct DDrawMode {
 };
 
 /*
- * The DirectDraw object, one implementation behind IDirectDraw, 2, 4 and 7. Methods whose
- * signature differs between versions are overloads; the rest serve every version. Display modes
- * of any bit depth are emulated on the display's 32-bit mode: the display changes size only.
+ * The DirectDraw object, one implementation behind IDirectDraw, 2, 4 and 7 and IDirect3D7. Methods
+ * whose signature differs between versions are overloads; the rest serve every version. Display
+ * modes of any bit depth are emulated on the display's 32-bit mode: the display changes size only.
  */
-class MTLDDraw final : public ComObjectWithInitialRef<IDirectDraw7, IDirectDraw4, IDirectDraw2, IDirectDraw> {
+class MTLDDraw final
+    : public ComObjectWithInitialRef<IDirectDraw7, IDirectDraw4, IDirectDraw2, IDirectDraw, d3d7::IDirect3D7> {
 public:
   // `initialized` is false for an object made through the class factory, which waits for Initialize.
   MTLDDraw(Com<MTLD3D9Interface> d3d9, bool initialized);
@@ -139,6 +140,16 @@ public:
   /* IDirectDraw7 */
   HRESULT STDMETHODCALLTYPE StartModeTest(LPSIZE pModes, DWORD dwNumModes, DWORD dwFlags) override;
   HRESULT STDMETHODCALLTYPE EvaluateMode(DWORD dwFlags, DWORD *pTimeout) override;
+
+  /* IDirect3D7 */
+  HRESULT STDMETHODCALLTYPE EnumDevices(d3d7::LPD3DENUMDEVICESCALLBACK7 cb, void *ctx) override;
+  HRESULT STDMETHODCALLTYPE
+  CreateDevice(REFCLSID rclsid, IDirectDrawSurface7 *surface, d3d7::IDirect3DDevice7 **device) override;
+  HRESULT STDMETHODCALLTYPE
+  CreateVertexBuffer(d3d7::D3DVERTEXBUFFERDESC *desc, d3d7::IDirect3DVertexBuffer7 **buffer, DWORD flags) override;
+  HRESULT STDMETHODCALLTYPE
+  EnumZBufferFormats(REFCLSID device_iid, d3d7::LPD3DENUMPIXELFORMATSCALLBACK cb, void *ctx) override;
+  HRESULT STDMETHODCALLTYPE EvictManagedTextures() override;
 
 private:
   // The display's modes at each emulated bit depth, smallest first.

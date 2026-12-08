@@ -1,7 +1,7 @@
 #pragma once
 
 #include "com/com_object.hpp"
-#include "ddraw_guids.hpp"
+#include "ddraw_include.hpp"
 
 namespace dxmt {
 

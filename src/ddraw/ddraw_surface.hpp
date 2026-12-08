@@ -2,7 +2,7 @@
 
 #include "com/com_pointer.hpp"
 #include "d3d9_surface.hpp"
-#include "ddraw_guids.hpp"
+#include "ddraw_include.hpp"
 #include <atomic>
 #include <map>
 #include <vector>
@@ -174,6 +174,18 @@ public:
   core() const {
     return core_.ptr();
   }
+  // The core texture of a DDSCAPS_TEXTURE chain, on its top level; null otherwise.
+  IDirect3DBaseTexture9 *
+  coreTexture() const {
+    return root_ == this ? texture_.ptr() : nullptr;
+  }
+  // The next level of a mipmap chain, or null.
+  MTLDDrawSurface *
+  nextLevel() const {
+    return (desc_.ddsCaps.dwCaps & DDSCAPS_MIPMAP) ? next_ : nullptr;
+  }
+  // The z-buffer attached with AddAttachedSurface, or null.
+  MTLDDrawSurface *depthAttached() const;
   bool
   isPrimary() const {
     return desc_.ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE;
@@ -248,6 +260,7 @@ private:
   DDSURFACEDESC2 desc_;
   D3DFORMAT format_;
   Com<MTLD3D9Surface> core_;
+  Com<IDirect3DBaseTexture9> texture_; // on the root of a texture chain
   MTLDDrawSurface *root_;                  // the chain's first surface; this one if it is
   std::vector<MTLDDrawSurface *> chain_;   // on the root: every surface of the chain, the root first
   MTLDDrawSurface *next_ = nullptr;        // the next surface in a flip or mipmap chain
