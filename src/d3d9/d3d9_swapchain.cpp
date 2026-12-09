@@ -13,6 +13,8 @@ MTLD3D9SwapChain::MTLD3D9SwapChain(MTLD3D9Device *device, HWND hwnd, const D3DPR
 MTLD3D9SwapChain::~MTLD3D9SwapChain() {
   if (native_view_) {
     device_->waitIdle();
+    if (presenter_)
+      presenter_->finishFrameDump();
     WMT::ReleaseMetalView(native_view_);
     native_view_ = {};
   }

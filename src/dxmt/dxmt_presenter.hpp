@@ -72,6 +72,14 @@ public:
       std::function<void(WMT::RenderCommandEncoder)> &&update_fences
   );
 
+  // The swap chain is done presenting and its GPU work has completed: the frame probe writes the
+  // frames still waiting for their command buffers. Present chunks keep the presenter itself alive
+  // past this, so its destructor can't be the point that saves a process's last frame.
+  void
+  finishFrameDump() {
+    frame_dump_.collect(true);
+  }
+
 private:
   void buildRenderPipelineState(bool is_pq, bool with_hdr_metadata, bool is_ms, bool gamma_enable);
 
