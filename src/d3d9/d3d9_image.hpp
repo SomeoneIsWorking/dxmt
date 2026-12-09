@@ -1,6 +1,7 @@
 #pragma once
 
 #include "d3d9_format.hpp"
+#include "d3d9_trace.hpp"
 #include "dxmt_texture.hpp"
 #include "rc/util_rc.hpp"
 #include "rc/util_rc_ptr.hpp"
@@ -29,6 +30,7 @@ public:
   };
 
   static HRESULT create(MTLD3D9Device *device, Desc desc, Rc<D3D9Image> &out);
+  ~D3D9Image();
 
   const Desc &
   desc() const {
@@ -170,6 +172,7 @@ private:
   bool has_srgb_ = false;
   TextureViewKey srgb_full_view_;
   std::vector<Subresource> subs_;
+  D3D9Trace::Span held_;
 };
 
 // Clamps a rectangle to a subresource and aligns it to the format's blocks; false if empty.

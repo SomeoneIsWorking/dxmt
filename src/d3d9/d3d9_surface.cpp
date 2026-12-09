@@ -21,14 +21,16 @@ MTLD3D9Surface::~MTLD3D9Surface() {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Surface::QueryInterface(REFIID riid, void **ppvObject) {
-  if (!ppvObject)
-    return E_POINTER;
-  *ppvObject = nullptr;
-  if (riid == __uuidof(IUnknown) || riid == __uuidof(IDirect3DResource9) || riid == __uuidof(IDirect3DSurface9)) {
-    *ppvObject = ref(this);
-    return S_OK;
-  }
-  return E_NOINTERFACE;
+  return D3D9Logged(&this->device_->trace(), "IDirect3DSurface9", "QueryInterface", 0, this, [&]() -> HRESULT {
+    if (!ppvObject)
+      return E_POINTER;
+    *ppvObject = nullptr;
+    if (riid == __uuidof(IUnknown) || riid == __uuidof(IDirect3DResource9) || riid == __uuidof(IDirect3DSurface9)) {
+      *ppvObject = ref(this);
+      return S_OK;
+    }
+    return E_NOINTERFACE;
+  });
 }
 
 D3DSURFACE_DESC
@@ -48,22 +50,28 @@ MTLD3D9Surface::desc() const {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Surface::GetDesc(D3DSURFACE_DESC *pDesc) {
-  if (!pDesc)
-    return D3DERR_INVALIDCALL;
-  *pDesc = desc();
-  return D3D_OK;
+  return D3D9Logged(&this->device_->trace(), "IDirect3DSurface9", "GetDesc", 0, this, [&]() -> HRESULT {
+    if (!pDesc)
+      return D3DERR_INVALIDCALL;
+    *pDesc = desc();
+    return D3D_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Surface::LockRect(D3DLOCKED_RECT *pLockedRect, const RECT *pRect, DWORD Flags) {
-  if (!pLockedRect)
-    return D3DERR_INVALIDCALL;
-  return image_->lock(subresource_, pRect, Flags, *pLockedRect);
+  return D3D9Logged(&this->device_->trace(), "IDirect3DSurface9", "LockRect", Flags, this, [&]() -> HRESULT {
+    if (!pLockedRect)
+      return D3DERR_INVALIDCALL;
+    return image_->lock(subresource_, pRect, Flags, *pLockedRect);
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Surface::UnlockRect() {
-  return image_->unlock(subresource_);
+  return D3D9Logged(&this->device_->trace(), "IDirect3DSurface9", "UnlockRect", 0, this, [&]() -> HRESULT {
+    return image_->unlock(subresource_);
+  });
 }
 
 // Fills a DIB header for a format GDI can draw into; false if it can't.
@@ -102,72 +110,76 @@ DibInfoForFormat(D3DFORMAT format, uint32_t width, uint32_t height, BITMAPINFO *
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Surface::GetDC(HDC *phdc) {
-  if (!phdc)
-    return D3DERR_INVALIDCALL;
-  *phdc = nullptr;
-  if (image_->locked(subresource_))
-    return D3DERR_INVALIDCALL;
-
-  struct {
-    BITMAPINFO info;
-    DWORD masks[3];
-  } dib;
-  if (!DibInfoForFormat(image_->desc().format, width(), height(), &dib.info))
-    return D3DERR_INVALIDCALL;
-
-  D3DLOCKED_RECT locked;
-  HRESULT hr = image_->lock(subresource_, nullptr, 0, locked);
-  if (FAILED(hr))
-    return hr;
-
-  if (!dc_) {
-    dc_ = CreateCompatibleDC(nullptr);
-    dc_bitmap_ = CreateDIBSection(dc_, &dib.info, DIB_RGB_COLORS, &dc_bits_, nullptr, 0);
-    if (!dc_ || !dc_bitmap_) {
-      if (dc_bitmap_)
-        DeleteObject(dc_bitmap_);
-      if (dc_)
-        DeleteDC(dc_);
-      dc_ = nullptr;
-      dc_bitmap_ = nullptr;
-      image_->unlock(subresource_);
+  return D3D9Logged(&this->device_->trace(), "IDirect3DSurface9", "GetDC", 0, this, [&]() -> HRESULT {
+    if (!phdc)
       return D3DERR_INVALIDCALL;
-    }
-    dc_old_bitmap_ = SelectObject(dc_, dc_bitmap_);
-  }
+    *phdc = nullptr;
+    if (image_->locked(subresource_))
+      return D3DERR_INVALIDCALL;
 
-  uint32_t row_bytes = width() * image_->format().bytes_per_element;
-  uint32_t dib_pitch = (row_bytes + 3) & ~3u;
-  for (uint32_t y = 0; y < height(); y++)
-    std::memcpy(
-        static_cast<uint8_t *>(dc_bits_) + size_t(y) * dib_pitch,
-        static_cast<uint8_t *>(locked.pBits) + size_t(y) * locked.Pitch, row_bytes
-    );
-  *phdc = dc_;
-  return D3D_OK;
+    struct {
+      BITMAPINFO info;
+      DWORD masks[3];
+    } dib;
+    if (!DibInfoForFormat(image_->desc().format, width(), height(), &dib.info))
+      return D3DERR_INVALIDCALL;
+
+    D3DLOCKED_RECT locked;
+    HRESULT hr = image_->lock(subresource_, nullptr, 0, locked);
+    if (FAILED(hr))
+      return hr;
+
+    if (!dc_) {
+      dc_ = CreateCompatibleDC(nullptr);
+      dc_bitmap_ = CreateDIBSection(dc_, &dib.info, DIB_RGB_COLORS, &dc_bits_, nullptr, 0);
+      if (!dc_ || !dc_bitmap_) {
+        if (dc_bitmap_)
+          DeleteObject(dc_bitmap_);
+        if (dc_)
+          DeleteDC(dc_);
+        dc_ = nullptr;
+        dc_bitmap_ = nullptr;
+        image_->unlock(subresource_);
+        return D3DERR_INVALIDCALL;
+      }
+      dc_old_bitmap_ = SelectObject(dc_, dc_bitmap_);
+    }
+
+    uint32_t row_bytes = width() * image_->format().bytes_per_element;
+    uint32_t dib_pitch = (row_bytes + 3) & ~3u;
+    for (uint32_t y = 0; y < height(); y++)
+      std::memcpy(
+          static_cast<uint8_t *>(dc_bits_) + size_t(y) * dib_pitch,
+          static_cast<uint8_t *>(locked.pBits) + size_t(y) * locked.Pitch, row_bytes
+      );
+    *phdc = dc_;
+    return D3D_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Surface::ReleaseDC(HDC hdc) {
-  if (!dc_ || hdc != dc_ || !image_->locked(subresource_))
-    return D3DERR_INVALIDCALL;
-  GdiFlush();
-  D3DLOCKED_RECT locked;
-  uint8_t *data;
-  uint32_t pitch;
-  HRESULT hr = image_->cpuData(subresource_, data, pitch);
-  if (FAILED(hr))
-    return hr;
-  locked.pBits = data;
-  locked.Pitch = INT(pitch);
-  uint32_t row_bytes = width() * image_->format().bytes_per_element;
-  uint32_t dib_pitch = (row_bytes + 3) & ~3u;
-  for (uint32_t y = 0; y < height(); y++)
-    std::memcpy(
-        static_cast<uint8_t *>(locked.pBits) + size_t(y) * locked.Pitch,
-        static_cast<uint8_t *>(dc_bits_) + size_t(y) * dib_pitch, row_bytes
-    );
-  return image_->unlock(subresource_);
+  return D3D9Logged(&this->device_->trace(), "IDirect3DSurface9", "ReleaseDC", 0, this, [&]() -> HRESULT {
+    if (!dc_ || hdc != dc_ || !image_->locked(subresource_))
+      return D3DERR_INVALIDCALL;
+    GdiFlush();
+    D3DLOCKED_RECT locked;
+    uint8_t *data;
+    uint32_t pitch;
+    HRESULT hr = image_->cpuData(subresource_, data, pitch);
+    if (FAILED(hr))
+      return hr;
+    locked.pBits = data;
+    locked.Pitch = INT(pitch);
+    uint32_t row_bytes = width() * image_->format().bytes_per_element;
+    uint32_t dib_pitch = (row_bytes + 3) & ~3u;
+    for (uint32_t y = 0; y < height(); y++)
+      std::memcpy(
+          static_cast<uint8_t *>(locked.pBits) + size_t(y) * locked.Pitch,
+          static_cast<uint8_t *>(dc_bits_) + size_t(y) * dib_pitch, row_bytes
+      );
+    return image_->unlock(subresource_);
+  });
 }
 
 HRESULT

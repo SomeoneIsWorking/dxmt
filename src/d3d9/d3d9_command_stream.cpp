@@ -2,6 +2,7 @@
 #include "dxmt_buffer.hpp"
 #include "log/log.hpp"
 #include <memory>
+#include <optional>
 
 namespace dxmt {
 
@@ -69,10 +70,24 @@ D3D9CommandStream::commit() {
 }
 
 void
-D3D9CommandStream::waitIdle() {
-  uint64_t seq = queue_.CurrentSeqId();
-  commit();
+D3D9CommandStream::waitFor(uint64_t seq, const char *reason) {
+  if (seq <= queue_.CoherentSeqId())
+    return;
+  if (seq >= queue_.CurrentSeqId()) {
+    D3D9Trace::Step step(trace_, "command stream", "commit");
+    commit();
+  }
+  D3D9Trace::Step step(trace_, "GPU wait", reason);
+  auto start = clock::now();
   queue_.WaitCPUFence(seq);
+  auto &statistics = queue_.CurrentFrameStatistics();
+  statistics.sync_count++;
+  statistics.sync_interval += clock::now() - start;
+}
+
+void
+D3D9CommandStream::waitIdle(const char *reason) {
+  waitFor(queue_.CurrentSeqId(), reason);
 }
 
 HRESULT
@@ -82,6 +97,7 @@ D3D9CommandStream::readTexture(
     const std::function<void(const uint8_t *rows, uint32_t bytes_per_row)> &use
 ) {
   uint32_t bytes_total = bytes_per_row * rows;
+  std::optional<D3D9Trace::Step> step(std::in_place, trace_, "readTexture", "allocate");
   Rc<Buffer> readback = new Buffer(bytes_total, device_);
   Flags<BufferAllocationFlag> flags;
 #ifdef __i386__
@@ -89,6 +105,7 @@ D3D9CommandStream::readTexture(
 #endif
   auto allocation = readback->allocate(flags);
   auto _ = readback->rename(Rc(allocation));
+  step.emplace(trace_, "readTexture", "encode");
 
   endPass();
   emit([texture, readback, level, slice, x, y, z, width, height, bytes_per_row,
@@ -109,7 +126,9 @@ D3D9CommandStream::readTexture(
     cmd.bytes_per_image = bytes_total;
     ctx.endPass();
   });
-  waitIdle();
+  step.emplace(trace_, "readTexture", "wait");
+  waitIdle("read-back");
+  step.emplace(trace_, "readTexture", "copy");
 
   auto mapped = reinterpret_cast<const uint8_t *>(allocation->mappedMemory(0));
   if (!mapped) {

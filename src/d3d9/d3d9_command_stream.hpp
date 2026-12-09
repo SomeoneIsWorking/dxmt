@@ -4,6 +4,7 @@
 #include "dxmt_command_queue.hpp"
 #include "dxmt_context.hpp"
 #include "dxmt_texture.hpp"
+#include "d3d9_trace.hpp"
 #include <cstdint>
 #include <functional>
 #include <utility>
@@ -31,7 +32,10 @@ struct D3D9RenderTargets {
 // targets share one Metal render pass; anything else ends it first.
 class D3D9CommandStream {
 public:
-  D3D9CommandStream(WMT::Device device, CommandQueue &queue) : device_(device), queue_(queue) {}
+  D3D9CommandStream(WMT::Device device, CommandQueue &queue, D3D9Trace &trace) :
+      device_(device),
+      queue_(queue),
+      trace_(trace) {}
 
   template <typename F>
   void
@@ -51,8 +55,13 @@ public:
   // Ends the pass and hands the current chunk to the GPU.
   void commit();
 
+  // Waits until the GPU has run the command chunk with this sequence id, committing it first if
+  // it is still being recorded. The wait counts in the frame's statistics, and in the trace
+  // under `reason`.
+  void waitFor(uint64_t seq, const char *reason);
+
   // Commits and waits until the GPU has run everything recorded so far.
-  void waitIdle();
+  void waitIdle(const char *reason);
 
   // Copies a region of one texture level into CPU memory, waits for it, and calls
   // use(rows, bytes_per_row). Fails when the read-back memory isn't CPU visible.
@@ -70,6 +79,7 @@ public:
 private:
   WMT::Device device_;
   CommandQueue &queue_;
+  D3D9Trace &trace_;
   bool render_open_ = false;
   D3D9RenderTargets targets_;
 };

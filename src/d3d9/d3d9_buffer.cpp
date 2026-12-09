@@ -27,65 +27,71 @@ MTLD3D9Buffer<Interface, Desc>::allocationFlags() const {
 template <typename Interface, typename Desc>
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Buffer<Interface, Desc>::QueryInterface(REFIID riid, void **ppvObject) {
-  if (!ppvObject)
-    return E_POINTER;
-  *ppvObject = nullptr;
-  if (riid == __uuidof(IUnknown) || riid == __uuidof(IDirect3DResource9) || riid == __uuidof(Interface)) {
-    *ppvObject = ref(this);
-    return S_OK;
-  }
-  return E_NOINTERFACE;
+  return D3D9Logged(&this->device_->trace(), D3D9InterfaceName<Interface>, "QueryInterface", 0, this, [&]() -> HRESULT {
+    if (!ppvObject)
+      return E_POINTER;
+    *ppvObject = nullptr;
+    if (riid == __uuidof(IUnknown) || riid == __uuidof(IDirect3DResource9) || riid == __uuidof(Interface)) {
+      *ppvObject = ref(this);
+      return S_OK;
+    }
+    return E_NOINTERFACE;
+  });
 }
 
 template <typename Interface, typename Desc>
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Buffer<Interface, Desc>::Lock(UINT OffsetToLock, UINT SizeToLock, void **ppbData, DWORD Flags) {
-  if (!ppbData)
-    return D3DERR_INVALIDCALL;
-  *ppbData = nullptr;
-  if (OffsetToLock > desc_.Size || (SizeToLock && OffsetToLock + SizeToLock > desc_.Size))
-    return D3DERR_INVALIDCALL;
+  return D3D9Logged(&this->device_->trace(), D3D9InterfaceName<Interface>, "Lock", Flags, this, [&]() -> HRESULT {
+    if (!ppbData)
+      return D3DERR_INVALIDCALL;
+    *ppbData = nullptr;
+    if (OffsetToLock > desc_.Size || (SizeToLock && OffsetToLock + SizeToLock > desc_.Size))
+      return D3DERR_INVALIDCALL;
 
-  auto &queue = this->device_->queue();
-  if (Flags & D3DLOCK_DISCARD) {
-    if (last_used_seq_ > queue.CoherentSeqId()) {
-      // The GPU may still read the current allocation: write to a new one and switch the
-      // buffer over to it in command order.
-      immediate_ = buffer_->allocate(allocationFlags());
-      this->device_->stream().emit([buffer = buffer_,
-                                    allocation = immediate_](ArgumentEncodingContext &) mutable {
-        auto _ = buffer->rename(std::move(allocation));
-      });
+    auto &queue = this->device_->queue();
+    if (Flags & D3DLOCK_DISCARD) {
+      if (last_used_seq_ > queue.CoherentSeqId()) {
+        // The GPU may still read the current allocation: write to a new one and switch the
+        // buffer over to it in command order.
+        immediate_ = buffer_->allocate(allocationFlags());
+        this->device_->stream().emit([buffer = buffer_,
+                                      allocation = immediate_](ArgumentEncodingContext &) mutable {
+          auto _ = buffer->rename(std::move(allocation));
+        });
+      }
+    } else if (!(Flags & D3DLOCK_NOOVERWRITE) && !(Flags & D3DLOCK_READONLY)) {
+      this->device_->stream().waitFor(last_used_seq_, "buffer lock");
     }
-  } else if (!(Flags & D3DLOCK_NOOVERWRITE) && !(Flags & D3DLOCK_READONLY)) {
-    if (last_used_seq_ > queue.CoherentSeqId()) {
-      if (last_used_seq_ >= queue.CurrentSeqId())
-        this->device_->stream().commit();
-      queue.WaitCPUFence(last_used_seq_);
-    }
-  }
 
-  *ppbData = reinterpret_cast<uint8_t *>(immediate_->mappedMemory(0)) + OffsetToLock;
-  lock_count_++;
-  return D3D_OK;
+    *ppbData = reinterpret_cast<uint8_t *>(immediate_->mappedMemory(0)) + OffsetToLock;
+    if (!lock_count_++)
+      held_.start();
+    return D3D_OK;
+  });
 }
 
 template <typename Interface, typename Desc>
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Buffer<Interface, Desc>::Unlock() {
-  if (!lock_count_)
-    return D3DERR_INVALIDCALL;
-  lock_count_--;
-  return D3D_OK;
+  return D3D9Logged(&this->device_->trace(), D3D9InterfaceName<Interface>, "Unlock", 0, this, [&]() -> HRESULT {
+    if (!lock_count_)
+      return D3DERR_INVALIDCALL;
+    if (!--lock_count_)
+      held_.end(this->device_->trace(), D3D9InterfaceName<Interface>, "app writing into a lock");
+    return D3D_OK;
+  });
 }
 
 template <typename Interface, typename Desc>
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Buffer<Interface, Desc>::GetDesc(Desc *pDesc) {
-  if (!pDesc)
-    return D3DERR_INVALIDCALL;
-  *pDesc = desc_;
-  return D3D_OK;
+  return D3D9Logged(&this->device_->trace(), D3D9InterfaceName<Interface>, "GetDesc", 0, this, [&]() -> HRESULT {
+    if (!pDesc)
+      return D3DERR_INVALIDCALL;
+    *pDesc = desc_;
+    return D3D_OK;
+  });
 }
 
 template class MTLD3D9Buffer<IDirect3DVertexBuffer9, D3DVERTEXBUFFER_DESC>;

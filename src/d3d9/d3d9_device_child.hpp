@@ -9,17 +9,13 @@ namespace dxmt {
 
 class MTLD3D9Device;
 
-/*
- * Logs the first call of an unimplemented method. The d3d9 front end only
- * implements what milestone 1 needs (clear, one pre-transformed draw,
- * present, read back), so everything else goes through this.
- */
-#define D3D9_STUB_LOG()                                                                                                \
+// Logs the first call of an unimplemented method or case, named by `what`.
+#define D3D9_STUB_LOG(what)                                                                                            \
   do {                                                                                                                 \
     static bool logged_ = false;                                                                                       \
     if (!logged_) {                                                                                                    \
       logged_ = true;                                                                                                  \
-      WARN("d3d9: stub ", __func__);                                                                                   \
+      WARN("d3d9: stub ", what);                                                                                       \
     }                                                                                                                  \
   } while (0)
 

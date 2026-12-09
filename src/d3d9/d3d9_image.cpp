@@ -37,6 +37,13 @@ D3D9Image::D3D9Image(MTLD3D9Device *device, const Desc &desc, const D3D9Format &
     desc_(desc),
     format_(format) {}
 
+D3D9Image::~D3D9Image() {
+  int64_t bytes = 0;
+  for (auto &sub : subs_)
+    bytes += int64_t(sub.data.size());
+  device_->trace().cpuCopies(-bytes);
+}
+
 HRESULT
 D3D9Image::create(MTLD3D9Device *device, Desc desc, Rc<D3D9Image> &out) {
   D3D9Format format;
@@ -74,6 +81,7 @@ D3D9Image::create(MTLD3D9Device *device, Desc desc, Rc<D3D9Image> &out) {
     info.usage = WMTTextureUsage(usage);
     info.options = WMTResourceStorageModePrivate;
 
+    D3D9Trace::Step step(device->trace(), "image", "allocate texture");
     image->texture_ = new Texture(info, device->mtlDevice());
     Flags<TextureAllocationFlag> flags;
     flags.set(TextureAllocationFlag::GpuPrivate);
@@ -136,9 +144,11 @@ void
 D3D9Image::allocateCpuCopy(Subresource &sub, uint32_t level) {
   if (!sub.data.empty())
     return;
+  D3D9Trace::Step step(device_->trace(), "image", "allocate CPU copy");
   sub.pitch = (D3D9RowBytes(format_, width(level)) + 3) & ~3u;
   sub.slice_pitch = sub.pitch * D3D9RowCount(format_, height(level));
   sub.data.resize(size_t(sub.slice_pitch) * depth(level));
+  device_->trace().cpuCopies(int64_t(sub.data.size()));
 }
 
 TextureViewKey
@@ -241,6 +251,7 @@ D3D9Image::lockRegion(uint32_t index, const D3DBOX &box, DWORD flags, uint8_t *&
   bits = sub.data.data() + byteOffset(sub.pitch, sub.slice_pitch, box);
   sub.locked = true;
   sub.lock_readonly = flags & D3DLOCK_READONLY;
+  held_.start();
   sub.lock_box = box;
   return D3D_OK;
 }
@@ -295,6 +306,7 @@ D3D9Image::unlock(uint32_t index) {
     return D3DERR_INVALIDCALL;
   auto &sub = subs_[index];
   sub.locked = false;
+  held_.end(device_->trace(), "image", "app writing into a lock");
   auto &b = sub.lock_box;
   if (!sub.lock_readonly && b.Right > b.Left && b.Back > b.Front)
     uploadBox(index, b, sub.data.data() + byteOffset(sub.pitch, sub.slice_pitch, b), sub.pitch, sub.slice_pitch);

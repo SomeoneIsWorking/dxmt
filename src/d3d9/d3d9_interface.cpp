@@ -62,96 +62,112 @@ MTLD3D9Interface::MTLD3D9Interface(bool extended, WMT::Device device) : extended
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Interface::QueryInterface(REFIID riid, void **ppvObject) {
-  if (!ppvObject)
-    return E_POINTER;
-  *ppvObject = nullptr;
-  if (riid == __uuidof(IUnknown) || riid == __uuidof(IDirect3D9) || (extended_ && riid == __uuidof(IDirect3D9Ex))) {
-    *ppvObject = ref(this);
-    return S_OK;
-  }
-  if (riid == __uuidof(IDxmtLegacyD3DInterfaceBridge)) {
-    *ppvObject = ref(&bridge_);
-    return S_OK;
-  }
-  return E_NOINTERFACE;
+  return D3D9Logged(nullptr, "IDirect3D9", "QueryInterface", 0, this, [&]() -> HRESULT {
+    if (!ppvObject)
+      return E_POINTER;
+    *ppvObject = nullptr;
+    if (riid == __uuidof(IUnknown) || riid == __uuidof(IDirect3D9) || (extended_ && riid == __uuidof(IDirect3D9Ex))) {
+      *ppvObject = ref(this);
+      return S_OK;
+    }
+    if (riid == __uuidof(IDxmtLegacyD3DInterfaceBridge)) {
+      *ppvObject = ref(&bridge_);
+      return S_OK;
+    }
+    return E_NOINTERFACE;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Interface::RegisterSoftwareDevice(void *pInitializeFunction) {
-  return D3DERR_INVALIDCALL;
+  return D3D9Logged(nullptr, "IDirect3D9", "RegisterSoftwareDevice", 0, this, [&]() -> HRESULT {
+    return D3DERR_INVALIDCALL;
+  });
 }
 
 UINT STDMETHODCALLTYPE
 MTLD3D9Interface::GetAdapterCount() {
-  return 1;
+  return D3D9Logged(nullptr, "IDirect3D9", "GetAdapterCount", 0, this, [&]() -> UINT {
+    return 1;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Interface::GetAdapterIdentifier(UINT Adapter, DWORD Flags, D3DADAPTER_IDENTIFIER9 *pIdentifier) {
-  if (Adapter != 0 || !pIdentifier)
-    return D3DERR_INVALIDCALL;
-  std::memset(pIdentifier, 0, sizeof(*pIdentifier));
-  // games open System32\<Driver> to date the driver; winemetal.dll is the module that drives Metal
-  std::strncpy(pIdentifier->Driver, "winemetal.dll", sizeof(pIdentifier->Driver) - 1);
-  auto name = device_.name().getUTF8String();
-  std::strncpy(pIdentifier->Description, name.c_str(), sizeof(pIdentifier->Description) - 1);
-  std::strncpy(pIdentifier->DeviceName, "\\\\.\\DISPLAY1", sizeof(pIdentifier->DeviceName) - 1);
-  pIdentifier->DriverVersion.QuadPart = 0x0000000A00000000ull;
-  pIdentifier->VendorId = 0x106B; // Apple
-  uint64_t registry_id = device_.registryID();
-  std::memcpy(&pIdentifier->DeviceIdentifier, &registry_id, sizeof(registry_id));
-  pIdentifier->WHQLLevel = 1;
-  return D3D_OK;
+  return D3D9Logged(nullptr, "IDirect3D9", "GetAdapterIdentifier", 0, this, [&]() -> HRESULT {
+    if (Adapter != 0 || !pIdentifier)
+      return D3DERR_INVALIDCALL;
+    std::memset(pIdentifier, 0, sizeof(*pIdentifier));
+    // games open System32\<Driver> to date the driver; winemetal.dll is the module that drives Metal
+    std::strncpy(pIdentifier->Driver, "winemetal.dll", sizeof(pIdentifier->Driver) - 1);
+    auto name = device_.name().getUTF8String();
+    std::strncpy(pIdentifier->Description, name.c_str(), sizeof(pIdentifier->Description) - 1);
+    std::strncpy(pIdentifier->DeviceName, "\\\\.\\DISPLAY1", sizeof(pIdentifier->DeviceName) - 1);
+    pIdentifier->DriverVersion.QuadPart = 0x0000000A00000000ull;
+    pIdentifier->VendorId = 0x106B; // Apple
+    uint64_t registry_id = device_.registryID();
+    std::memcpy(&pIdentifier->DeviceIdentifier, &registry_id, sizeof(registry_id));
+    pIdentifier->WHQLLevel = 1;
+    return D3D_OK;
+  });
 }
 
 UINT STDMETHODCALLTYPE
 MTLD3D9Interface::GetAdapterModeCount(UINT Adapter, D3DFORMAT Format) {
-  if (Adapter != 0)
-    return 0;
-  return UINT(D3D9DisplayModes(Format).size());
+  return D3D9Logged(nullptr, "IDirect3D9", "GetAdapterModeCount", 0, this, [&]() -> UINT {
+    if (Adapter != 0)
+      return 0;
+    return UINT(D3D9DisplayModes(Format).size());
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Interface::EnumAdapterModes(UINT Adapter, D3DFORMAT Format, UINT Mode, D3DDISPLAYMODE *pMode) {
-  if (Adapter != 0 || !pMode)
-    return D3DERR_INVALIDCALL;
-  auto modes = D3D9DisplayModes(Format);
-  if (Mode >= modes.size())
-    return D3DERR_INVALIDCALL;
-  pMode->Width = modes[Mode].Width;
-  pMode->Height = modes[Mode].Height;
-  pMode->RefreshRate = modes[Mode].RefreshRate;
-  pMode->Format = modes[Mode].Format;
-  return D3D_OK;
+  return D3D9Logged(nullptr, "IDirect3D9", "EnumAdapterModes", 0, this, [&]() -> HRESULT {
+    if (Adapter != 0 || !pMode)
+      return D3DERR_INVALIDCALL;
+    auto modes = D3D9DisplayModes(Format);
+    if (Mode >= modes.size())
+      return D3DERR_INVALIDCALL;
+    pMode->Width = modes[Mode].Width;
+    pMode->Height = modes[Mode].Height;
+    pMode->RefreshRate = modes[Mode].RefreshRate;
+    pMode->Format = modes[Mode].Format;
+    return D3D_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Interface::GetAdapterDisplayMode(UINT Adapter, D3DDISPLAYMODE *pMode) {
-  if (Adapter != 0 || !pMode)
-    return D3DERR_INVALIDCALL;
-  D3DDISPLAYMODEEX mode;
-  if (!D3D9CurrentDisplayMode(mode))
-    return D3DERR_NOTAVAILABLE;
-  pMode->Width = mode.Width;
-  pMode->Height = mode.Height;
-  pMode->RefreshRate = mode.RefreshRate;
-  pMode->Format = mode.Format;
-  return D3D_OK;
+  return D3D9Logged(nullptr, "IDirect3D9", "GetAdapterDisplayMode", 0, this, [&]() -> HRESULT {
+    if (Adapter != 0 || !pMode)
+      return D3DERR_INVALIDCALL;
+    D3DDISPLAYMODEEX mode;
+    if (!D3D9CurrentDisplayMode(mode))
+      return D3DERR_NOTAVAILABLE;
+    pMode->Width = mode.Width;
+    pMode->Height = mode.Height;
+    pMode->RefreshRate = mode.RefreshRate;
+    pMode->Format = mode.Format;
+    return D3D_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Interface::CheckDeviceType(
     UINT Adapter, D3DDEVTYPE DevType, D3DFORMAT AdapterFormat, D3DFORMAT BackBufferFormat, BOOL bWindowed
 ) {
-  if (Adapter != 0)
-    return D3DERR_INVALIDCALL;
-  if (!IsSupportedDisplayFormat(AdapterFormat) || !IsSupportedBackBufferFormat(BackBufferFormat, bWindowed) ||
-      (!bWindowed && !BackBufferMatchesDisplay(AdapterFormat, BackBufferFormat))) {
-    WARN("d3d9: CheckDeviceType: no display ", AdapterFormat, " with back buffer ", BackBufferFormat,
-         bWindowed ? " windowed" : " full screen");
-    return D3DERR_NOTAVAILABLE;
-  }
-  return D3D_OK;
+  return D3D9Logged(nullptr, "IDirect3D9", "CheckDeviceType", 0, this, [&]() -> HRESULT {
+    if (Adapter != 0)
+      return D3DERR_INVALIDCALL;
+    if (!IsSupportedDisplayFormat(AdapterFormat) || !IsSupportedBackBufferFormat(BackBufferFormat, bWindowed) ||
+        (!bWindowed && !BackBufferMatchesDisplay(AdapterFormat, BackBufferFormat))) {
+      WARN("d3d9: CheckDeviceType: no display ", AdapterFormat, " with back buffer ", BackBufferFormat,
+           bWindowed ? " windowed" : " full screen");
+      return D3DERR_NOTAVAILABLE;
+    }
+    return D3D_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
@@ -159,38 +175,40 @@ MTLD3D9Interface::CheckDeviceFormat(
     UINT Adapter, D3DDEVTYPE DeviceType, D3DFORMAT AdapterFormat, DWORD Usage, D3DRESOURCETYPE RType,
     D3DFORMAT CheckFormat
 ) {
-  if (Adapter != 0)
-    return D3DERR_INVALIDCALL;
-  D3D9Format format;
-  if (!D3D9QueryFormat(device(), CheckFormat, format))
-    return D3DERR_NOTAVAILABLE;
-  bool volume = RType == D3DRTYPE_VOLUME || RType == D3DRTYPE_VOLUMETEXTURE;
-  if (RType != D3DRTYPE_SURFACE && RType != D3DRTYPE_TEXTURE && RType != D3DRTYPE_CUBETEXTURE && !volume)
-    return D3DERR_NOTAVAILABLE;
-  // Volumes are sampled only: no render targets, depth or generated mips.
-  if (volume && (format.depth || (Usage & (D3DUSAGE_RENDERTARGET | D3DUSAGE_DEPTHSTENCIL | D3DUSAGE_AUTOGENMIPMAP))))
-    return D3DERR_NOTAVAILABLE;
-  constexpr DWORD kUnsupported = D3DUSAGE_QUERY_LEGACYBUMPMAP | D3DUSAGE_DMAP;
-  if (Usage & kUnsupported)
-    return D3DERR_NOTAVAILABLE;
-  // sRGB reads and writes go through the format's sRGB view.
-  if ((Usage & (D3DUSAGE_QUERY_SRGBREAD | D3DUSAGE_QUERY_SRGBWRITE)) &&
-      D3D9SrgbPixelFormat(format.pixel_format) == WMTPixelFormatInvalid)
-    return D3DERR_NOTAVAILABLE;
-  if (format.depth) {
-    // Depth formats are depth-stencil surfaces only: the fixed function doesn't sample them.
-    return RType == D3DRTYPE_SURFACE && !(Usage & ~DWORD(D3DUSAGE_DEPTHSTENCIL)) ? D3D_OK : D3DERR_NOTAVAILABLE;
-  }
-  if (Usage & D3DUSAGE_DEPTHSTENCIL)
-    return D3DERR_NOTAVAILABLE;
-  // Converted formats upload through a wider Metal format, so rendering to them can't be read back.
-  bool same_layout = format.upload == D3D9Upload::Copy || format.upload == D3D9Upload::AlphaOne32 ||
-                     format.upload == D3D9Upload::AlphaOne1555 || format.upload == D3D9Upload::AlphaOne4444;
-  if ((Usage & (D3DUSAGE_RENDERTARGET | D3DUSAGE_QUERY_POSTPIXELSHADER_BLENDING)) && (format.block || !same_layout))
-    return D3DERR_NOTAVAILABLE;
-  if ((Usage & D3DUSAGE_AUTOGENMIPMAP) && format.block)
-    return D3DOK_NOAUTOGEN;
-  return D3D_OK;
+  return D3D9Logged(nullptr, "IDirect3D9", "CheckDeviceFormat", 0, this, [&]() -> HRESULT {
+    if (Adapter != 0)
+      return D3DERR_INVALIDCALL;
+    D3D9Format format;
+    if (!D3D9QueryFormat(device(), CheckFormat, format))
+      return D3DERR_NOTAVAILABLE;
+    bool volume = RType == D3DRTYPE_VOLUME || RType == D3DRTYPE_VOLUMETEXTURE;
+    if (RType != D3DRTYPE_SURFACE && RType != D3DRTYPE_TEXTURE && RType != D3DRTYPE_CUBETEXTURE && !volume)
+      return D3DERR_NOTAVAILABLE;
+    // Volumes are sampled only: no render targets, depth or generated mips.
+    if (volume && (format.depth || (Usage & (D3DUSAGE_RENDERTARGET | D3DUSAGE_DEPTHSTENCIL | D3DUSAGE_AUTOGENMIPMAP))))
+      return D3DERR_NOTAVAILABLE;
+    constexpr DWORD kUnsupported = D3DUSAGE_QUERY_LEGACYBUMPMAP | D3DUSAGE_DMAP;
+    if (Usage & kUnsupported)
+      return D3DERR_NOTAVAILABLE;
+    // sRGB reads and writes go through the format's sRGB view.
+    if ((Usage & (D3DUSAGE_QUERY_SRGBREAD | D3DUSAGE_QUERY_SRGBWRITE)) &&
+        D3D9SrgbPixelFormat(format.pixel_format) == WMTPixelFormatInvalid)
+      return D3DERR_NOTAVAILABLE;
+    if (format.depth) {
+      // Depth formats are depth-stencil surfaces only: the fixed function doesn't sample them.
+      return RType == D3DRTYPE_SURFACE && !(Usage & ~DWORD(D3DUSAGE_DEPTHSTENCIL)) ? D3D_OK : D3DERR_NOTAVAILABLE;
+    }
+    if (Usage & D3DUSAGE_DEPTHSTENCIL)
+      return D3DERR_NOTAVAILABLE;
+    // Converted formats upload through a wider Metal format, so rendering to them can't be read back.
+    bool same_layout = format.upload == D3D9Upload::Copy || format.upload == D3D9Upload::AlphaOne32 ||
+                       format.upload == D3D9Upload::AlphaOne1555 || format.upload == D3D9Upload::AlphaOne4444;
+    if ((Usage & (D3DUSAGE_RENDERTARGET | D3DUSAGE_QUERY_POSTPIXELSHADER_BLENDING)) && (format.block || !same_layout))
+      return D3DERR_NOTAVAILABLE;
+    if ((Usage & D3DUSAGE_AUTOGENMIPMAP) && format.block)
+      return D3DOK_NOAUTOGEN;
+    return D3D_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
@@ -198,11 +216,13 @@ MTLD3D9Interface::CheckDeviceMultiSampleType(
     UINT Adapter, D3DDEVTYPE DeviceType, D3DFORMAT SurfaceFormat, BOOL Windowed, D3DMULTISAMPLE_TYPE MultiSampleType,
     DWORD *pQualityLevels
 ) {
-  if (Adapter != 0)
-    return D3DERR_INVALIDCALL;
-  if (pQualityLevels)
-    *pQualityLevels = MultiSampleType == D3DMULTISAMPLE_NONE ? 1 : 0;
-  return MultiSampleType == D3DMULTISAMPLE_NONE ? D3D_OK : D3DERR_NOTAVAILABLE;
+  return D3D9Logged(nullptr, "IDirect3D9", "CheckDeviceMultiSampleType", 0, this, [&]() -> HRESULT {
+    if (Adapter != 0)
+      return D3DERR_INVALIDCALL;
+    if (pQualityLevels)
+      *pQualityLevels = MultiSampleType == D3DMULTISAMPLE_NONE ? 1 : 0;
+    return MultiSampleType == D3DMULTISAMPLE_NONE ? D3D_OK : D3DERR_NOTAVAILABLE;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
@@ -210,27 +230,31 @@ MTLD3D9Interface::CheckDepthStencilMatch(
     UINT Adapter, D3DDEVTYPE DeviceType, D3DFORMAT AdapterFormat, D3DFORMAT RenderTargetFormat,
     D3DFORMAT DepthStencilFormat
 ) {
-  if (Adapter != 0)
-    return D3DERR_INVALIDCALL;
-  D3D9Format color, depth;
-  if (!D3D9QueryFormat(device(), RenderTargetFormat, color) || color.depth ||
-      !D3D9QueryFormat(device(), DepthStencilFormat, depth) || !depth.depth)
-    return D3DERR_NOTAVAILABLE;
-  return D3D_OK;
+  return D3D9Logged(nullptr, "IDirect3D9", "CheckDepthStencilMatch", 0, this, [&]() -> HRESULT {
+    if (Adapter != 0)
+      return D3DERR_INVALIDCALL;
+    D3D9Format color, depth;
+    if (!D3D9QueryFormat(device(), RenderTargetFormat, color) || color.depth ||
+        !D3D9QueryFormat(device(), DepthStencilFormat, depth) || !depth.depth)
+      return D3DERR_NOTAVAILABLE;
+    return D3D_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Interface::CheckDeviceFormatConversion(
     UINT Adapter, D3DDEVTYPE DeviceType, D3DFORMAT SourceFormat, D3DFORMAT TargetFormat
 ) {
-  if (Adapter != 0)
-    return D3DERR_INVALIDCALL;
-  // StretchRect converts between color formats by drawing.
-  D3D9Format source, target;
-  if (!D3D9QueryFormat(device(), SourceFormat, source) || source.depth || source.block ||
-      !D3D9QueryFormat(device(), TargetFormat, target) || target.depth || target.block)
-    return D3DERR_NOTAVAILABLE;
-  return D3D_OK;
+  return D3D9Logged(nullptr, "IDirect3D9", "CheckDeviceFormatConversion", 0, this, [&]() -> HRESULT {
+    if (Adapter != 0)
+      return D3DERR_INVALIDCALL;
+    // StretchRect converts between color formats by drawing.
+    D3D9Format source, target;
+    if (!D3D9QueryFormat(device(), SourceFormat, source) || source.depth || source.block ||
+        !D3D9QueryFormat(device(), TargetFormat, target) || target.depth || target.block)
+      return D3DERR_NOTAVAILABLE;
+    return D3D_OK;
+  });
 }
 
 void
@@ -355,18 +379,22 @@ MTLD3D9Interface::fillCaps(D3DDEVTYPE DeviceType, D3DCAPS9 *pCaps) {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Interface::GetDeviceCaps(UINT Adapter, D3DDEVTYPE DeviceType, D3DCAPS9 *pCaps) {
-  if (Adapter != 0 || !pCaps)
-    return D3DERR_INVALIDCALL;
-  fillCaps(DeviceType, pCaps);
-  return D3D_OK;
+  return D3D9Logged(nullptr, "IDirect3D9", "GetDeviceCaps", 0, this, [&]() -> HRESULT {
+    if (Adapter != 0 || !pCaps)
+      return D3DERR_INVALIDCALL;
+    fillCaps(DeviceType, pCaps);
+    return D3D_OK;
+  });
 }
 
 HMONITOR STDMETHODCALLTYPE
 MTLD3D9Interface::GetAdapterMonitor(UINT Adapter) {
-  if (Adapter != 0)
-    return nullptr;
-  POINT origin = {0, 0};
-  return MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY);
+  return D3D9Logged(nullptr, "IDirect3D9", "GetAdapterMonitor", 0, this, [&]() -> HMONITOR {
+    if (Adapter != 0)
+      return nullptr;
+    POINT origin = {0, 0};
+    return MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY);
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
@@ -374,42 +402,50 @@ MTLD3D9Interface::CreateDevice(
     UINT Adapter, D3DDEVTYPE DeviceType, HWND hFocusWindow, DWORD BehaviorFlags,
     D3DPRESENT_PARAMETERS *pPresentationParameters, IDirect3DDevice9 **ppReturnedDeviceInterface
 ) {
-  IDirect3DDevice9Ex *device = nullptr;
-  if (!ppReturnedDeviceInterface)
-    return D3DERR_INVALIDCALL;
-  *ppReturnedDeviceInterface = nullptr;
-  HRESULT hr = CreateDeviceEx(Adapter, DeviceType, hFocusWindow, BehaviorFlags, pPresentationParameters, nullptr, &device);
-  *ppReturnedDeviceInterface = device;
-  return hr;
+  return D3D9Logged(nullptr, "IDirect3D9", "CreateDevice", 0, this, [&]() -> HRESULT {
+    IDirect3DDevice9Ex *device = nullptr;
+    if (!ppReturnedDeviceInterface)
+      return D3DERR_INVALIDCALL;
+    *ppReturnedDeviceInterface = nullptr;
+    HRESULT hr = CreateDeviceEx(Adapter, DeviceType, hFocusWindow, BehaviorFlags, pPresentationParameters, nullptr, &device);
+    *ppReturnedDeviceInterface = device;
+    return hr;
+  });
 }
 
 UINT STDMETHODCALLTYPE
 MTLD3D9Interface::GetAdapterModeCountEx(UINT Adapter, const D3DDISPLAYMODEFILTER *pFilter) {
-  if (Adapter != 0 || !pFilter)
-    return 0;
-  return UINT(D3D9DisplayModes(pFilter->Format).size());
+  return D3D9Logged(nullptr, "IDirect3D9", "GetAdapterModeCountEx", 0, this, [&]() -> UINT {
+    if (Adapter != 0 || !pFilter)
+      return 0;
+    return UINT(D3D9DisplayModes(pFilter->Format).size());
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Interface::EnumAdapterModesEx(UINT Adapter, const D3DDISPLAYMODEFILTER *pFilter, UINT Mode, D3DDISPLAYMODEEX *pMode) {
-  if (Adapter != 0 || !pFilter || !pMode)
-    return D3DERR_INVALIDCALL;
-  auto modes = D3D9DisplayModes(pFilter->Format);
-  if (Mode >= modes.size())
-    return D3DERR_INVALIDCALL;
-  *pMode = modes[Mode];
-  return D3D_OK;
+  return D3D9Logged(nullptr, "IDirect3D9", "EnumAdapterModesEx", 0, this, [&]() -> HRESULT {
+    if (Adapter != 0 || !pFilter || !pMode)
+      return D3DERR_INVALIDCALL;
+    auto modes = D3D9DisplayModes(pFilter->Format);
+    if (Mode >= modes.size())
+      return D3DERR_INVALIDCALL;
+    *pMode = modes[Mode];
+    return D3D_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Interface::GetAdapterDisplayModeEx(UINT Adapter, D3DDISPLAYMODEEX *pMode, D3DDISPLAYROTATION *pRotation) {
-  if (Adapter != 0 || !pMode)
-    return D3DERR_INVALIDCALL;
-  if (!D3D9CurrentDisplayMode(*pMode))
-    return D3DERR_NOTAVAILABLE;
-  if (pRotation)
-    *pRotation = D3DDISPLAYROTATION_IDENTITY;
-  return D3D_OK;
+  return D3D9Logged(nullptr, "IDirect3D9", "GetAdapterDisplayModeEx", 0, this, [&]() -> HRESULT {
+    if (Adapter != 0 || !pMode)
+      return D3DERR_INVALIDCALL;
+    if (!D3D9CurrentDisplayMode(*pMode))
+      return D3DERR_NOTAVAILABLE;
+    if (pRotation)
+      *pRotation = D3DDISPLAYROTATION_IDENTITY;
+    return D3D_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
@@ -418,41 +454,45 @@ MTLD3D9Interface::CreateDeviceEx(
     D3DPRESENT_PARAMETERS *pPresentationParameters, D3DDISPLAYMODEEX *pFullscreenDisplayMode,
     IDirect3DDevice9Ex **ppReturnedDeviceInterface
 ) {
-  if (!ppReturnedDeviceInterface || !pPresentationParameters || Adapter != 0)
-    return D3DERR_INVALIDCALL;
-  *ppReturnedDeviceInterface = nullptr;
+  return D3D9Logged(nullptr, "IDirect3D9", "CreateDeviceEx", 0, this, [&]() -> HRESULT {
+    if (!ppReturnedDeviceInterface || !pPresentationParameters || Adapter != 0)
+      return D3DERR_INVALIDCALL;
+    *ppReturnedDeviceInterface = nullptr;
 
-  if (!IsSupportedBackBufferFormat(pPresentationParameters->BackBufferFormat, pPresentationParameters->Windowed)) {
-    ERR("d3d9: unsupported back buffer format ", pPresentationParameters->BackBufferFormat);
-    return D3DERR_NOTAVAILABLE;
-  }
+    if (!IsSupportedBackBufferFormat(pPresentationParameters->BackBufferFormat, pPresentationParameters->Windowed)) {
+      ERR("d3d9: unsupported back buffer format ", pPresentationParameters->BackBufferFormat);
+      return D3DERR_NOTAVAILABLE;
+    }
 
-  auto device = new MTLD3D9Device(this, DeviceType, hFocusWindow, BehaviorFlags, extended_);
-  HRESULT hr = device->initialize(*pPresentationParameters);
-  if (FAILED(hr)) {
-    device->Release();
-    return hr;
-  }
-  // the device fills in defaulted parameters (zero size, unknown format)
-  D3DPRESENT_PARAMETERS actual;
-  IDirect3DSwapChain9 *swapchain = nullptr;
-  if (SUCCEEDED(device->GetSwapChain(0, &swapchain))) {
-    if (SUCCEEDED(swapchain->GetPresentParameters(&actual)))
-      *pPresentationParameters = actual;
-    swapchain->Release();
-  }
-  *ppReturnedDeviceInterface = device;
-  return D3D_OK;
+    auto device = new MTLD3D9Device(this, DeviceType, hFocusWindow, BehaviorFlags, extended_);
+    HRESULT hr = device->initialize(*pPresentationParameters);
+    if (FAILED(hr)) {
+      device->Release();
+      return hr;
+    }
+    // the device fills in defaulted parameters (zero size, unknown format)
+    D3DPRESENT_PARAMETERS actual;
+    IDirect3DSwapChain9 *swapchain = nullptr;
+    if (SUCCEEDED(device->GetSwapChain(0, &swapchain))) {
+      if (SUCCEEDED(swapchain->GetPresentParameters(&actual)))
+        *pPresentationParameters = actual;
+      swapchain->Release();
+    }
+    *ppReturnedDeviceInterface = device;
+    return D3D_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Interface::GetAdapterLUID(UINT Adapter, LUID *pLUID) {
-  if (Adapter != 0 || !pLUID)
-    return D3DERR_INVALIDCALL;
-  uint64_t registry_id = device_.registryID();
-  pLUID->LowPart = DWORD(registry_id);
-  pLUID->HighPart = LONG(registry_id >> 32);
-  return D3D_OK;
+  return D3D9Logged(nullptr, "IDirect3D9", "GetAdapterLUID", 0, this, [&]() -> HRESULT {
+    if (Adapter != 0 || !pLUID)
+      return D3DERR_INVALIDCALL;
+    uint64_t registry_id = device_.registryID();
+    pLUID->LowPart = DWORD(registry_id);
+    pLUID->HighPart = LONG(registry_id >> 32);
+    return D3D_OK;
+  });
 }
 
 } // namespace dxmt

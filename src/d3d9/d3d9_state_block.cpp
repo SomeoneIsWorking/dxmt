@@ -11,30 +11,36 @@ MTLD3D9StateBlock::MTLD3D9StateBlock(MTLD3D9Device *device, const D3D9StateMask 
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9StateBlock::QueryInterface(REFIID riid, void **ppvObject) {
-  if (!ppvObject)
-    return E_POINTER;
-  *ppvObject = nullptr;
-  if (riid == __uuidof(IUnknown) || riid == __uuidof(IDirect3DStateBlock9)) {
-    *ppvObject = ref(this);
-    return S_OK;
-  }
-  return E_NOINTERFACE;
+  return D3D9Logged(&this->device_->trace(), "IDirect3DStateBlock9", "QueryInterface", 0, this, [&]() -> HRESULT {
+    if (!ppvObject)
+      return E_POINTER;
+    *ppvObject = nullptr;
+    if (riid == __uuidof(IUnknown) || riid == __uuidof(IDirect3DStateBlock9)) {
+      *ppvObject = ref(this);
+      return S_OK;
+    }
+    return E_NOINTERFACE;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9StateBlock::Capture() {
-  if (device_->recordingStateBlock())
-    return D3DERR_INVALIDCALL;
-  D3D9CopyState(mask_, device_->state(), state_);
-  return D3D_OK;
+  return D3D9Logged(&this->device_->trace(), "IDirect3DStateBlock9", "Capture", 0, this, [&]() -> HRESULT {
+    if (device_->recordingStateBlock())
+      return D3DERR_INVALIDCALL;
+    D3D9CopyState(mask_, device_->state(), state_);
+    return D3D_OK;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9StateBlock::Apply() {
-  if (device_->recordingStateBlock())
-    return D3DERR_INVALIDCALL;
-  D3D9CopyState(mask_, state_, device_->state());
-  return D3D_OK;
+  return D3D9Logged(&this->device_->trace(), "IDirect3DStateBlock9", "Apply", 0, this, [&]() -> HRESULT {
+    if (device_->recordingStateBlock())
+      return D3DERR_INVALIDCALL;
+    D3D9CopyState(mask_, state_, device_->state());
+    return D3D_OK;
+  });
 }
 
 } // namespace dxmt

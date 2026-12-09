@@ -2,6 +2,7 @@
 
 #include "d3d9_device_child.hpp"
 #include "dxmt_buffer.hpp"
+#include "d3d9_trace.hpp"
 #include "rc/util_rc_ptr.hpp"
 
 namespace dxmt {
@@ -59,6 +60,7 @@ private:
   Rc<BufferAllocation> immediate_;
   uint64_t last_used_seq_ = 0;
   uint32_t lock_count_ = 0;
+  D3D9Trace::Span held_;
 };
 
 using MTLD3D9VertexBuffer = MTLD3D9Buffer<IDirect3DVertexBuffer9, D3DVERTEXBUFFER_DESC>;

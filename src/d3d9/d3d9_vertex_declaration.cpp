@@ -1,5 +1,6 @@
 #include "d3d9_vertex_declaration.hpp"
 #include "com/com_pointer.hpp"
+#include "d3d9_device.hpp"
 #include <algorithm>
 
 namespace dxmt {
@@ -13,26 +14,30 @@ MTLD3D9VertexDeclaration::MTLD3D9VertexDeclaration(
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9VertexDeclaration::QueryInterface(REFIID riid, void **ppvObject) {
-  if (!ppvObject)
-    return E_POINTER;
-  *ppvObject = nullptr;
-  if (riid == __uuidof(IUnknown) || riid == __uuidof(IDirect3DVertexDeclaration9)) {
-    *ppvObject = ref(this);
-    return S_OK;
-  }
-  return E_NOINTERFACE;
+  return D3D9Logged(&this->device_->trace(), "IDirect3DVertexDeclaration9", "QueryInterface", 0, this, [&]() -> HRESULT {
+    if (!ppvObject)
+      return E_POINTER;
+    *ppvObject = nullptr;
+    if (riid == __uuidof(IUnknown) || riid == __uuidof(IDirect3DVertexDeclaration9)) {
+      *ppvObject = ref(this);
+      return S_OK;
+    }
+    return E_NOINTERFACE;
+  });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9VertexDeclaration::GetDeclaration(D3DVERTEXELEMENT9 *pElement, UINT *pNumElements) {
-  if (!pNumElements)
-    return D3DERR_INVALIDCALL;
-  *pNumElements = UINT(elements_.size() + 1);
-  if (pElement) {
-    std::copy(elements_.begin(), elements_.end(), pElement);
-    pElement[elements_.size()] = D3DDECL_END();
-  }
-  return D3D_OK;
+  return D3D9Logged(&this->device_->trace(), "IDirect3DVertexDeclaration9", "GetDeclaration", 0, this, [&]() -> HRESULT {
+    if (!pNumElements)
+      return D3DERR_INVALIDCALL;
+    *pNumElements = UINT(elements_.size() + 1);
+    if (pElement) {
+      std::copy(elements_.begin(), elements_.end(), pElement);
+      pElement[elements_.size()] = D3DDECL_END();
+    }
+    return D3D_OK;
+  });
 }
 
 uint32_t

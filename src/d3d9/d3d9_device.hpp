@@ -13,6 +13,7 @@
 #include "d3d9_surface.hpp"
 #include "d3d9_swapchain.hpp"
 #include "d3d9_texture.hpp"
+#include "d3d9_trace.hpp"
 #include "d3d9_vertex_declaration.hpp"
 #include "dxmt_device.hpp"
 #include <array>
@@ -58,6 +59,11 @@ public:
     return *stream_;
   }
 
+  D3D9Trace &
+  trace() {
+    return trace_;
+  }
+
   // The device's current state (not a recording state block's).
   D3D9State &
   state() {
@@ -76,7 +82,7 @@ public:
   }
 
   // Commits the current command chunk and blocks until the GPU has run it.
-  void waitIdle();
+  void waitIdle(const char *reason);
 
   // The device was made for D3D8 (MTLD3D9Interface::d3d8).
   bool
@@ -353,6 +359,7 @@ private:
   std::unique_ptr<D3D9CommandStream> stream_;
   std::unique_ptr<D3D9Renderer> renderer_;
   D3D9Display display_;
+  D3D9Trace trace_;
 
   Com<MTLD3D9SwapChain, false> swapchain_;
   Com<MTLD3D9Surface, false> render_target_;
