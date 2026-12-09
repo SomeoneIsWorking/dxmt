@@ -39,10 +39,24 @@ AddressName(uint8_t address) {
 
 } // namespace
 
+const char *
+D3D9TextureTypeMSL(D3D9TextureKind kind) {
+  switch (kind) {
+  case D3D9TextureKind::Cube:
+    return "texturecube<float>";
+  case D3D9TextureKind::Volume:
+    return "texture3d<float>";
+  default:
+    return "texture2d<float>";
+  }
+}
+
 D3D9SamplerKey
 D3D9MakeSamplerKey(const D3D9Image &image, const DWORD *ss) {
   D3D9SamplerKey key = {};
-  key.texture = image.desc().faces == 6 ? D3D9TextureKind::Cube : D3D9TextureKind::Tex2D;
+  key.texture = image.desc().volume     ? D3D9TextureKind::Volume
+                : image.desc().faces == 6 ? D3D9TextureKind::Cube
+                                          : D3D9TextureKind::Tex2D;
   key.alpha_one = D3D9FormatHasNoAlpha(image.desc().format);
   key.min_filter = uint8_t(ss[D3DSAMP_MINFILTER]);
   key.mag_filter = uint8_t(ss[D3DSAMP_MAGFILTER]);

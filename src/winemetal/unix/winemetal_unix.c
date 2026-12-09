@@ -953,6 +953,11 @@ _MTLRenderCommandEncoder_encodeCommands(void *obj) {
       [encoder setFragmentTexture:(id<MTLTexture>)body->texture atIndex:body->index];
       break;
     }
+    case WMTRenderCommandSetVertexTexture: {
+      struct wmtcmd_render_settexture *body = (struct wmtcmd_render_settexture *)next;
+      [encoder setVertexTexture:(id<MTLTexture>)body->texture atIndex:body->index];
+      break;
+    }
     case WMTRenderCommandSetRasterizerState: {
       struct wmtcmd_render_setrasterizerstate *body = (struct wmtcmd_render_setrasterizerstate *)next;
       [encoder setTriangleFillMode:(MTLTriangleFillMode)body->fill_mode];

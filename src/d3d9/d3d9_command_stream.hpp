@@ -57,7 +57,7 @@ public:
   // Copies a region of one texture level into CPU memory, waits for it, and calls
   // use(rows, bytes_per_row). Fails when the read-back memory isn't CPU visible.
   HRESULT readTexture(
-      const Rc<Texture> &texture, uint32_t level, uint32_t slice, uint32_t x, uint32_t y, uint32_t width,
+      const Rc<Texture> &texture, uint32_t level, uint32_t slice, uint32_t x, uint32_t y, uint32_t z, uint32_t width,
       uint32_t height, uint32_t bytes_per_row, uint32_t rows,
       const std::function<void(const uint8_t *rows, uint32_t bytes_per_row)> &use
   );

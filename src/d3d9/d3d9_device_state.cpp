@@ -12,7 +12,7 @@ SamplerSlot(DWORD sampler, unsigned &slot) {
   if (sampler < 16)
     slot = sampler;
   else if (sampler >= D3DDMAPSAMPLER && sampler <= D3DVERTEXTEXTURESAMPLER3)
-    slot = 16 + (sampler - D3DDMAPSAMPLER);
+    slot = kD3D9VertexSamplerSlot - 1 + (sampler - D3DDMAPSAMPLER);
   else
     return false;
   return true;

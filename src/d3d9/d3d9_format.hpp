@@ -33,6 +33,9 @@ struct D3D9Format {
 // Fills `out` for a format this front end can create textures and surfaces in.
 bool D3D9QueryFormat(WMT::Device device, D3DFORMAT format, D3D9Format &out);
 
+// The sRGB form of a pixel format, or WMTPixelFormatInvalid when it has none.
+WMTPixelFormat D3D9SrgbPixelFormat(WMTPixelFormat format);
+
 // Bytes per row and rows of a width x height region in the D3D9 layout.
 uint32_t D3D9RowBytes(const D3D9Format &format, uint32_t width);
 uint32_t D3D9RowCount(const D3D9Format &format, uint32_t height);

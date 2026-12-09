@@ -101,7 +101,7 @@ MTLD3D9Device::Clear(DWORD Count, const D3DRECT *pRects, DWORD Flags, D3DCOLOR C
   } else {
     add(area);
   }
-  renderer_->fillRects(drawTargets(), rects, Flags, Color, Z, Stencil);
+  renderer_->fillRects(&state_, drawTargets(), rects, Flags, Color, Z, Stencil);
   targetsWritten(Flags & D3DCLEAR_TARGET, Flags & (D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL));
   return D3D_OK;
 }

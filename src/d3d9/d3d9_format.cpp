@@ -162,4 +162,22 @@ D3D9ConvertRows(
   }
 }
 
+WMTPixelFormat
+D3D9SrgbPixelFormat(WMTPixelFormat format) {
+  switch (format) {
+  case WMTPixelFormatBGRA8Unorm:
+    return WMTPixelFormatBGRA8Unorm_sRGB;
+  case WMTPixelFormatRGBA8Unorm:
+    return WMTPixelFormatRGBA8Unorm_sRGB;
+  case WMTPixelFormatBC1_RGBA:
+    return WMTPixelFormatBC1_RGBA_sRGB;
+  case WMTPixelFormatBC2_RGBA:
+    return WMTPixelFormatBC2_RGBA_sRGB;
+  case WMTPixelFormatBC3_RGBA:
+    return WMTPixelFormatBC3_RGBA_sRGB;
+  default:
+    return WMTPixelFormatInvalid;
+  }
+}
+
 } // namespace dxmt

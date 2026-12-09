@@ -1229,6 +1229,7 @@ enum WMTRenderCommandType : uint16_t {
   WMTRenderCommandSetBlendFactor,
   WMTRenderCommandSetStencilRef,
   WMTRenderCommandSetDepthStencilState,
+  WMTRenderCommandSetVertexTexture,
 };
 
 struct wmtcmd_render_nop {

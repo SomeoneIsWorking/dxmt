@@ -43,10 +43,12 @@ MTLD3D9Device::CreateVolumeTexture(
     UINT Width, UINT Height, UINT Depth, UINT Levels, DWORD Usage, D3DFORMAT Format, D3DPOOL Pool,
     IDirect3DVolumeTexture9 **ppVolumeTexture, HANDLE *pSharedHandle
 ) {
-  D3D9_STUB_LOG();
-  if (ppVolumeTexture)
-    *ppVolumeTexture = nullptr;
-  return D3DERR_NOTAVAILABLE;
+  if (!ppVolumeTexture)
+    return D3DERR_INVALIDCALL;
+  *ppVolumeTexture = nullptr;
+  if (pSharedHandle)
+    return D3DERR_NOTAVAILABLE;
+  return D3D9CreateVolumeTexture(this, Width, Height, Depth, Levels, Usage, Format, Pool, ppVolumeTexture);
 }
 
 HRESULT STDMETHODCALLTYPE

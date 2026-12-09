@@ -366,10 +366,9 @@ WritePixelShader(std::string &s, const D3D9FFKey &key) {
        Num(kD3D9FFConstantsSlot) + ")]]";
   for (uint32_t i = 0; i < key.stage_count; i++) {
     auto &stage = key.stages[i];
-    if (stage.sampler.texture == D3D9TextureKind::Tex2D)
-      s += ", texture2d<float> t" + Num(i) + " [[texture(" + Num(i) + ")]]";
-    else if (stage.sampler.texture == D3D9TextureKind::Cube)
-      s += ", texturecube<float> t" + Num(i) + " [[texture(" + Num(i) + ")]]";
+    if (stage.sampler.texture != D3D9TextureKind::None)
+      s += std::string(", ") + D3D9TextureTypeMSL(stage.sampler.texture) + " t" + Num(i) + " [[texture(" + Num(i) +
+           ")]]";
   }
   s += ") {\n";
   s += "  float4 diffuse = saturate(in.diffuse);\n  float4 specular = saturate(in.specular);\n";
@@ -385,7 +384,7 @@ WritePixelShader(std::string &s, const D3D9FFKey &key) {
       uint32_t count = stage.transform_flags & ~D3DTTFF_PROJECTED;
       if (projected && count >= 2)
         tc = "(" + tc + " / " + tc + "[" + Num(count - 1) + "])";
-      std::string coord = stage.sampler.texture == D3D9TextureKind::Cube ? tc + ".xyz" : tc + ".xy";
+      std::string coord = stage.sampler.texture == D3D9TextureKind::Tex2D ? tc + ".xy" : tc + ".xyz";
       s += "    float4 tex" + Num(i) + " = t" + Num(i) + ".sample(smp" + Num(i) + ", " + coord + ", bias(c.lod_bias[" +
            Num(i) + "].x));\n";
       if (stage.sampler.alpha_one)

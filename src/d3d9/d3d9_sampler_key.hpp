@@ -12,7 +12,11 @@ enum class D3D9TextureKind : uint8_t {
   None,
   Tex2D,
   Cube,
+  Volume,
 };
+
+// The Metal texture type a shader declares for a kind, e.g. "texture2d<float>".
+const char *D3D9TextureTypeMSL(D3D9TextureKind kind);
 
 // A texture's kind and the sampler state a shader samples it with; compared and hashed as bytes.
 struct D3D9SamplerKey {

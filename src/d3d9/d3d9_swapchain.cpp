@@ -140,7 +140,7 @@ MTLD3D9SwapChain::GetFrontBufferData(IDirect3DSurface9 *pDestSurface) {
   if (params_.Windowed)
     ClientToScreen(hwnd_, &origin);
   return device_->stream().readTexture(
-      front_->texture(), 0, 0, 0, 0, params_.BackBufferWidth, params_.BackBufferHeight, params_.BackBufferWidth * 4,
+      front_->texture(), 0, 0, 0, 0, 0, params_.BackBufferWidth, params_.BackBufferHeight, params_.BackBufferWidth * 4,
       params_.BackBufferHeight,
       [&](const uint8_t *rows, uint32_t bytes_per_row) {
         for (uint32_t y = 0; y < params_.BackBufferHeight; y++) {

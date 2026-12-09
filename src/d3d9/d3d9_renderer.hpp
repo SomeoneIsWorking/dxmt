@@ -39,17 +39,20 @@ public:
   HRESULT draw(const D3D9State &state, const D3D9DrawTargets &targets, const D3D9DrawCall &call);
 
   // Fills rectangles (pixels, already clipped to the targets) on the color target, the depth
-  // target or both, like Clear and ColorFill.
+  // target or both, like Clear (with the device state, for sRGB writes) and ColorFill (null).
   void fillRects(
-      const D3D9DrawTargets &targets, const std::vector<RECT> &rects, DWORD flags, D3DCOLOR color, float z,
-      DWORD stencil
+      const D3D9State *state, const D3D9DrawTargets &targets, const std::vector<RECT> &rects, DWORD flags,
+      D3DCOLOR color, float z, DWORD stencil
   );
 
   // Draws src_rect of `src` scaled into dst_rect of `dst`.
   HRESULT blit(MTLD3D9Surface *src, const RECT &src_rect, MTLD3D9Surface *dst, const RECT &dst_rect, bool linear);
 
   // Starts the render pass for `targets`.
-  void beginPass(const D3D9DrawTargets &targets);
+  // Draws write the color target through its sRGB view when D3DRS_SRGBWRITEENABLE asks and the
+  // format has one.
+  bool srgbWrite(const D3D9State *state, const D3D9DrawTargets &targets) const;
+  void beginPass(const D3D9DrawTargets &targets, bool srgb_write);
 
 private:
   bool buildKey(
@@ -65,7 +68,8 @@ private:
   std::pair<WMT::Buffer, uint64_t> stageVertexConstants(const D3D9State &state, const D3D9FFConstants &ff, bool shader);
   std::pair<WMT::Buffer, uint64_t>
   stageFragmentConstants(const D3D9State &state, const D3D9FFConstants &ff, bool shader);
-  D3D9OutputKey outputKey(const D3D9State *state, const D3D9DrawTargets &targets, bool write_color) const;
+  D3D9OutputKey
+  outputKey(const D3D9State *state, const D3D9DrawTargets &targets, bool write_color, bool srgb_write) const;
 
   MTLD3D9Device *device_;
   D3D9PipelineCache pipelines_;

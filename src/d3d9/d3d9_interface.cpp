@@ -159,11 +159,18 @@ MTLD3D9Interface::CheckDeviceFormat(
   D3D9Format format;
   if (!D3D9QueryFormat(device(), CheckFormat, format))
     return D3DERR_NOTAVAILABLE;
-  if (RType != D3DRTYPE_SURFACE && RType != D3DRTYPE_TEXTURE && RType != D3DRTYPE_CUBETEXTURE)
+  bool volume = RType == D3DRTYPE_VOLUME || RType == D3DRTYPE_VOLUMETEXTURE;
+  if (RType != D3DRTYPE_SURFACE && RType != D3DRTYPE_TEXTURE && RType != D3DRTYPE_CUBETEXTURE && !volume)
     return D3DERR_NOTAVAILABLE;
-  constexpr DWORD kUnsupported = D3DUSAGE_QUERY_SRGBREAD | D3DUSAGE_QUERY_SRGBWRITE | D3DUSAGE_QUERY_VERTEXTEXTURE |
-                                 D3DUSAGE_QUERY_LEGACYBUMPMAP | D3DUSAGE_DMAP;
+  // Volumes are sampled only: no render targets, depth or generated mips.
+  if (volume && (format.depth || (Usage & (D3DUSAGE_RENDERTARGET | D3DUSAGE_DEPTHSTENCIL | D3DUSAGE_AUTOGENMIPMAP))))
+    return D3DERR_NOTAVAILABLE;
+  constexpr DWORD kUnsupported = D3DUSAGE_QUERY_LEGACYBUMPMAP | D3DUSAGE_DMAP;
   if (Usage & kUnsupported)
+    return D3DERR_NOTAVAILABLE;
+  // sRGB reads and writes go through the format's sRGB view.
+  if ((Usage & (D3DUSAGE_QUERY_SRGBREAD | D3DUSAGE_QUERY_SRGBWRITE)) &&
+      D3D9SrgbPixelFormat(format.pixel_format) == WMTPixelFormatInvalid)
     return D3DERR_NOTAVAILABLE;
   if (format.depth) {
     // Depth formats are depth-stencil surfaces only: the fixed function doesn't sample them.
@@ -257,18 +264,23 @@ MTLD3D9Interface::fillCaps(D3DDEVTYPE DeviceType, D3DCAPS9 *pCaps) {
   pCaps->ShadeCaps = D3DPSHADECAPS_COLORGOURAUDRGB | D3DPSHADECAPS_SPECULARGOURAUDRGB |
                      D3DPSHADECAPS_ALPHAGOURAUDBLEND | D3DPSHADECAPS_FOGGOURAUD;
   pCaps->TextureCaps = D3DPTEXTURECAPS_PERSPECTIVE | D3DPTEXTURECAPS_ALPHA | D3DPTEXTURECAPS_PROJECTED |
-                       D3DPTEXTURECAPS_CUBEMAP | D3DPTEXTURECAPS_MIPMAP | D3DPTEXTURECAPS_MIPCUBEMAP;
+                       D3DPTEXTURECAPS_CUBEMAP | D3DPTEXTURECAPS_MIPMAP | D3DPTEXTURECAPS_MIPCUBEMAP |
+                       D3DPTEXTURECAPS_VOLUMEMAP | D3DPTEXTURECAPS_MIPVOLUMEMAP;
   constexpr DWORD kFilterCaps = D3DPTFILTERCAPS_MINFPOINT | D3DPTFILTERCAPS_MINFLINEAR |
                                 D3DPTFILTERCAPS_MINFANISOTROPIC | D3DPTFILTERCAPS_MIPFPOINT |
                                 D3DPTFILTERCAPS_MIPFLINEAR | D3DPTFILTERCAPS_MAGFPOINT | D3DPTFILTERCAPS_MAGFLINEAR |
                                 D3DPTFILTERCAPS_MAGFANISOTROPIC;
   pCaps->TextureFilterCaps = kFilterCaps;
   pCaps->CubeTextureFilterCaps = kFilterCaps;
+  pCaps->VolumeTextureFilterCaps = kFilterCaps;
+  pCaps->VertexTextureFilterCaps = D3DPTFILTERCAPS_MINFPOINT | D3DPTFILTERCAPS_MINFLINEAR |
+                                   D3DPTFILTERCAPS_MAGFPOINT | D3DPTFILTERCAPS_MAGFLINEAR;
   pCaps->StretchRectFilterCaps = D3DPTFILTERCAPS_MINFPOINT | D3DPTFILTERCAPS_MINFLINEAR |
                                  D3DPTFILTERCAPS_MAGFPOINT | D3DPTFILTERCAPS_MAGFLINEAR;
   pCaps->TextureAddressCaps = D3DPTADDRESSCAPS_WRAP | D3DPTADDRESSCAPS_MIRROR | D3DPTADDRESSCAPS_CLAMP |
                               D3DPTADDRESSCAPS_BORDER | D3DPTADDRESSCAPS_INDEPENDENTUV |
                               D3DPTADDRESSCAPS_MIRRORONCE;
+  pCaps->VolumeTextureAddressCaps = pCaps->TextureAddressCaps;
   pCaps->LineCaps = D3DLINECAPS_TEXTURE | D3DLINECAPS_ZTEST | D3DLINECAPS_BLEND | D3DLINECAPS_ALPHACMP |
                     D3DLINECAPS_FOG;
   pCaps->StencilCaps = D3DSTENCILCAPS_KEEP | D3DSTENCILCAPS_ZERO | D3DSTENCILCAPS_REPLACE |

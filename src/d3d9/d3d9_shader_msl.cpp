@@ -21,6 +21,19 @@ Num(int64_t v) {
   return std::to_string(v);
 }
 
+// The sampler type a `dcl` declares for a kind of texture, as the scan stores it.
+uint8_t
+DeclaredType(D3D9TextureKind kind) {
+  switch (kind) {
+  case D3D9TextureKind::Cube:
+    return D3DSTT_CUBE >> D3DSP_TEXTURETYPE_SHIFT;
+  case D3D9TextureKind::Volume:
+    return D3DSTT_VOLUME >> D3DSP_TEXTURETYPE_SHIFT;
+  default:
+    return D3DSTT_2D >> D3DSP_TEXTURETYPE_SHIFT;
+  }
+}
+
 std::string
 Hex(uint32_t v) {
   char text[16];
@@ -183,6 +196,7 @@ public:
 
   // set by the stage writers
   const D3D9PSKey *ps_key = nullptr;
+  const D3D9VSKey *vs_key = nullptr;
   bool sampler_used[16] = {};
 
 private:
@@ -530,34 +544,32 @@ public:
   std::string
   sample(uint32_t n, const std::string &coord, const char *how = "", const std::string &ddx = "",
          const std::string &ddy = "") {
-    if (!p_.pixel) {
-      warnOnce("vertex textures");
+    if (n >= (p_.pixel ? kD3D9PSSamplers : kD3D9VSSamplers))
       return "float4(0, 0, 0, 1)";
-    }
-    if (n >= kD3D9PSSamplers)
-      return "float4(0, 0, 0, 1)";
-    auto &sk = ps_key->samplers[n];
+    auto &sk = p_.pixel ? ps_key->samplers[n] : vs_key->samplers[n];
     uint8_t declared = s_.sampler_types[n];
-    bool cube = sk.texture == D3D9TextureKind::Cube;
     if (sk.texture == D3D9TextureKind::None)
       return "float4(0, 0, 0, 1)";
-    if (declared == (D3DSTT_VOLUME >> D3DSP_TEXTURETYPE_SHIFT)) {
-      warnOnce("volume textures");
+    // A sampler declared for another kind of texture than the one bound reads nothing.
+    if (declared && declared != DeclaredType(sk.texture))
       return "float4(0, 0, 0, 1)";
-    }
-    if (declared && (declared == (D3DSTT_CUBE >> D3DSP_TEXTURETYPE_SHIFT)) != cube)
-      return "float4(0, 0, 0, 1)";
+    bool cube = sk.texture == D3D9TextureKind::Cube;
+    bool volume = sk.texture == D3D9TextureKind::Volume;
     sampler_used[n] = true;
-    std::string c = "(" + coord + ")" + (cube ? ".xyz" : ".xy");
+    std::string c = "(" + coord + ")" + (cube || volume ? ".xyz" : ".xy");
     std::string bias = "k.lod_bias[" + Num(n) + "].x";
     std::string option;
-    if (!std::strcmp(how, "bias"))
+    // A vertex function has no derivatives: it samples a given level (texldl), else the top one.
+    if (!p_.pixel)
+      option = !std::strcmp(how, "level") ? ", level((" + coord + ").w)" : ", level(0)";
+    else if (!std::strcmp(how, "bias"))
       option = ", bias(" + bias + " + (" + coord + ").w)";
     else if (!std::strcmp(how, "level"))
       option = ", level((" + coord + ").w)";
     else if (!std::strcmp(how, "grad"))
-      option = cube ? ", gradientcube((" + ddx + ").xyz, (" + ddy + ").xyz)"
-                    : ", gradient2d((" + ddx + ").xy, (" + ddy + ").xy)";
+      option = cube     ? ", gradientcube((" + ddx + ").xyz, (" + ddy + ").xyz)"
+               : volume ? ", gradient3d((" + ddx + ").xyz, (" + ddy + ").xyz)"
+                        : ", gradient2d((" + ddx + ").xy, (" + ddy + ").xy)";
     else
       option = ", bias(" + bias + ")";
     std::string s = "t_" + Num(n) + ".sample(smp" + Num(n) + ", " + c + option + ")";
@@ -567,14 +579,6 @@ public:
   }
 
 private:
-  void
-  warnOnce(const char *what) {
-    if (!warned_.count(what)) {
-      warned_[what] = true;
-      WARN("d3d9: shaders: ", what, " aren't handled; they read (0, 0, 0, 1)");
-    }
-  }
-
   // ps 1.x texture addressing: the stage's interpolated texture coordinate.
   std::string
   stageCoord(uint32_t n) {
@@ -943,7 +947,6 @@ private:
   uint32_t pad_ = 0;
   bool ok_ = true;
   std::string reason_;
-  std::map<std::string, bool> warned_;
 };
 
 constexpr std::string_view kShaderHelpers = R"(
@@ -1031,6 +1034,7 @@ D3D9VertexShaderOutputs(const D3D9ShaderProgram &vs) {
 std::string
 D3D9VertexShaderMSL(const D3D9ShaderProgram &vs, const D3D9VSKey &key) {
   Writer w(vs);
+  w.vs_key = &key;
   if (!w.scan()) {
     Fail(vs, w);
     return {};
@@ -1080,7 +1084,16 @@ D3D9VertexShaderMSL(const D3D9ShaderProgram &vs, const D3D9VSKey &key) {
   for (uint32_t i = 0; i < 16; i++)
     if (streams & (1u << i))
       src += ", device const uchar *stream" + Num(i) + " [[buffer(" + Num(i) + ")]]";
+  for (uint32_t i = 0; i < kD3D9VSSamplers; i++) {
+    if (w.sampler_used[i])
+      src += std::string(", ") + D3D9TextureTypeMSL(key.samplers[i].texture) + " t_" + Num(i) + " [[texture(" +
+             Num(i) + ")]]";
+  }
   src += ") {\n  VOut out;\n";
+  for (uint32_t i = 0; i < kD3D9VSSamplers; i++) {
+    if (w.sampler_used[i])
+      src += "  " + D3D9SamplerDeclaration("smp" + Num(i), key.samplers[i]) + "\n";
+  }
   for (auto &[reg, d] : s.inputs) {
     if (reg < 16)
       src += "  float4 v" + Num(reg) + " = " + D3D9VertexFetch(key.inputs[reg], "k.strides", "float4(0, 0, 0, 1)") +
@@ -1203,8 +1216,8 @@ D3D9PixelShaderMSL(const D3D9ShaderProgram &ps, const D3D9PSKey &key) {
   for (uint32_t i = 0; i < kD3D9PSSamplers; i++) {
     if (!w.sampler_used[i])
       continue;
-    const char *type = key.samplers[i].texture == D3D9TextureKind::Cube ? "texturecube<float>" : "texture2d<float>";
-    src += std::string(", ") + type + " t_" + Num(i) + " [[texture(" + Num(i) + ")]]";
+    src += std::string(", ") + D3D9TextureTypeMSL(key.samplers[i].texture) + " t_" + Num(i) + " [[texture(" + Num(i) +
+           ")]]";
   }
   src += ") {\n";
   for (uint32_t i = 0; i < kD3D9PSSamplers; i++) {

@@ -77,7 +77,7 @@ D3D9CommandStream::waitIdle() {
 
 HRESULT
 D3D9CommandStream::readTexture(
-    const Rc<Texture> &texture, uint32_t level, uint32_t slice, uint32_t x, uint32_t y, uint32_t width,
+    const Rc<Texture> &texture, uint32_t level, uint32_t slice, uint32_t x, uint32_t y, uint32_t z, uint32_t width,
     uint32_t height, uint32_t bytes_per_row, uint32_t rows,
     const std::function<void(const uint8_t *rows, uint32_t bytes_per_row)> &use
 ) {
@@ -91,7 +91,7 @@ D3D9CommandStream::readTexture(
   auto _ = readback->rename(Rc(allocation));
 
   endPass();
-  emit([texture, readback, level, slice, x, y, width, height, bytes_per_row,
+  emit([texture, readback, level, slice, x, y, z, width, height, bytes_per_row,
         bytes_total](ArgumentEncodingContext &ctx) {
     ctx.startBlitPass();
     auto src = ctx.access(texture, level, slice, ResourceAccess::Read);
@@ -101,7 +101,7 @@ D3D9CommandStream::readTexture(
     cmd.src = src;
     cmd.slice = slice;
     cmd.level = level;
-    cmd.origin = {x, y, 0};
+    cmd.origin = {x, y, z};
     cmd.size = {width, height, 1};
     cmd.dst = dst_allocation->buffer();
     cmd.offset = dst_offset;

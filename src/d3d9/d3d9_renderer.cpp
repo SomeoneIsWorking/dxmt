@@ -198,6 +198,11 @@ struct VertexBinding {
   uint32_t length;
 };
 
+struct BoundTexture {
+  Rc<Texture> texture;
+  TextureViewKey view;
+};
+
 struct IndexBinding {
   Rc<Buffer> buffer;
   WMT::Buffer staging;
@@ -210,12 +215,18 @@ struct IndexBinding {
 
 D3D9Renderer::D3D9Renderer(MTLD3D9Device *device) : device_(device), pipelines_(device->mtlDevice()) {}
 
+bool
+D3D9Renderer::srgbWrite(const D3D9State *state, const D3D9DrawTargets &targets) const {
+  return state && state->render_states[D3DRS_SRGBWRITEENABLE] && targets.color &&
+         targets.color->image()->hasSrgb();
+}
+
 void
-D3D9Renderer::beginPass(const D3D9DrawTargets &targets) {
+D3D9Renderer::beginPass(const D3D9DrawTargets &targets, bool srgb_write) {
   D3D9RenderTargets rt;
   if (targets.color) {
     rt.color = targets.color->texture();
-    rt.color_view = targets.color->view();
+    rt.color_view = targets.color->image()->view(targets.color->subresource(), srgb_write);
   }
   if (targets.depth && targets.depth->texture()) {
     auto &format = targets.depth->image()->format();
@@ -227,10 +238,14 @@ D3D9Renderer::beginPass(const D3D9DrawTargets &targets) {
 }
 
 D3D9OutputKey
-D3D9Renderer::outputKey(const D3D9State *state, const D3D9DrawTargets &targets, bool write_color) const {
+D3D9Renderer::outputKey(
+    const D3D9State *state, const D3D9DrawTargets &targets, bool write_color, bool srgb_write
+) const {
   D3D9OutputKey key;
   std::memset(&key, 0, sizeof(key));
   key.color_format = targets.color ? targets.color->texture()->pixelFormat() : WMTPixelFormatInvalid;
+  if (srgb_write)
+    key.color_format = D3D9SrgbPixelFormat(key.color_format);
   if (targets.depth && targets.depth->texture()) {
     auto &format = targets.depth->image()->format();
     if (format.depth)
@@ -432,6 +447,11 @@ D3D9Renderer::vertexShaderKey(
   key.points = ff.points;
   key.clip_planes = uint8_t(rs[D3DRS_CLIPPLANEENABLE] & 0x3f);
   key.fog_table = rs[D3DRS_FOGENABLE] && rs[D3DRS_FOGTABLEMODE] != D3DFOG_NONE;
+  for (uint32_t i = 0; i < kD3D9VSSamplers; i++) {
+    auto texture = state.textures[kD3D9VertexSamplerSlot + i].get();
+    if (texture && texture->image()->texture())
+      key.samplers[i] = D3D9MakeSamplerKey(*texture->image(), state.sampler_states[kD3D9VertexSamplerSlot + i]);
+  }
   return key;
 }
 
@@ -440,7 +460,7 @@ D3D9Renderer::pixelShaderKey(const D3D9State &state, const D3D9ShaderSemantics &
   D3D9PSKey key = {};
   for (uint32_t i = 0; i < kD3D9PSSamplers; i++) {
     auto texture = state.textures[i].get();
-    if (texture && texture->image())
+    if (texture && texture->image()->texture())
       key.samplers[i] = D3D9MakeSamplerKey(*texture->image(), state.sampler_states[i]);
   }
   for (uint32_t i = 0; i < 8; i++) {
@@ -596,14 +616,17 @@ D3D9Renderer::draw(const D3D9State &state, const D3D9DrawTargets &targets, const
   auto ps = state.pixel_shader.ptr();
   auto &rs = state.render_states;
   bool write_color = true;
-  auto output = outputKey(&state, targets, write_color);
+  bool srgb_write = srgbWrite(&state, targets);
+  auto output = outputKey(&state, targets, write_color, srgb_write);
   WMT::RenderPipelineState pso;
   D3D9PSKey ps_key = {};
+  D3D9VSKey vs_key = {};
   if (!vs && !ps) {
     pso = pipelines_.fixedFunction(key, output);
   } else {
-    auto vertex = vs ? pipelines_.vertexShader(*vs, vertexShaderKey(state, *decl, key, *vs))
-                     : pipelines_.fixedFunctionVertex(key);
+    if (vs)
+      vs_key = vertexShaderKey(state, *decl, key, *vs);
+    auto vertex = vs ? pipelines_.vertexShader(*vs, vs_key) : pipelines_.fixedFunctionVertex(key);
     WMT::Function fragment;
     if (ps) {
       ps_key = pixelShaderKey(state, vs ? D3D9VertexShaderOutputs(vs->program()) : D3D9FFVertexOutputs(key));
@@ -680,15 +703,23 @@ D3D9Renderer::draw(const D3D9State &state, const D3D9DrawTargets &targets, const
   uint8_t stencil_ref = uint8_t(rs[D3DRS_STENCILREF]);
 
   // Textures: generated mips are brought up to date before the pass opens.
-  std::array<Rc<Texture>, kD3D9PSSamplers> textures;
+  auto bind = [&](BoundTexture &bound, uint32_t slot) {
+    auto texture = state.textures[slot].get();
+    texture->prepareForSampling(device_);
+    bound.texture = texture->image()->texture();
+    bound.view = texture->image()->sampleView(state.sampler_states[slot][D3DSAMP_SRGBTEXTURE] != 0);
+  };
+  std::array<BoundTexture, kD3D9PSSamplers> textures;
   for (uint32_t i = 0; i < kD3D9PSSamplers; i++) {
     auto kind = ps ? ps_key.samplers[i].texture
                    : i < key.stage_count ? key.stages[i].sampler.texture : D3D9TextureKind::None;
-    if (kind == D3D9TextureKind::None)
-      continue;
-    auto texture = state.textures[i].get();
-    texture->prepareForSampling(device_);
-    textures[i] = texture->image()->texture();
+    if (kind != D3D9TextureKind::None)
+      bind(textures[i], i);
+  }
+  std::array<BoundTexture, kD3D9VSSamplers> vertex_textures;
+  for (uint32_t i = 0; i < kD3D9VSSamplers; i++) {
+    if (vs && vs_key.samplers[i].texture != D3D9TextureKind::None)
+      bind(vertex_textures[i], kD3D9VertexSamplerSlot + i);
   }
 
   auto &stream = device_->stream();
@@ -780,7 +811,7 @@ D3D9Renderer::draw(const D3D9State &state, const D3D9DrawTargets &targets, const
     }
   }
 
-  beginPass(targets);
+  beginPass(targets, srgb_write);
   int32_t base_vertex = call.indexed ? call.base_vertex : 0;
   uint32_t start_vertex = call.indexed || call.up_vertices ? 0 : call.start_vertex;
   WMTPrimitiveType draw_type = metal_type;
@@ -788,6 +819,7 @@ D3D9Renderer::draw(const D3D9State &state, const D3D9DrawTargets &targets, const
                dsso = WMT::Reference<WMT::DepthStencilState>(dsso), stencil_ref, blend_color0 = blend_color[0],
                blend_color1 = blend_color[1], blend_color2 = blend_color[2], blend_color3 = blend_color[3], cull,
                fill, depth_bias, slope_bias, viewport, metal_scissor, textures = std::move(textures),
+               vertex_textures = std::move(vertex_textures),
                vertex_bindings = std::move(vertex_bindings), used_streams, vertex_constants_buffer,
                vertex_constants_offset, fragment_constants_buffer, fragment_constants_offset,
                index = std::move(index), indexed, draw_count, start_vertex, base_vertex,
@@ -857,11 +889,22 @@ D3D9Renderer::draw(const D3D9State &state, const D3D9DrawTargets &targets, const
     setfc.index = kD3D9FFConstantsSlot;
 
     for (uint32_t i = 0; i < kD3D9PSSamplers; i++) {
-      if (!textures[i].ptr())
+      if (!textures[i].texture.ptr())
         continue;
-      auto &view = ctx.access<PipelineStage::Pixel>(textures[i], textures[i]->fullView, ResourceAccess::Read);
+      auto &view = ctx.access<PipelineStage::Pixel>(textures[i].texture, textures[i].view, ResourceAccess::Read);
       auto &settex = ctx.encodeRenderCommand<wmtcmd_render_settexture>();
       settex.type = WMTRenderCommandSetFragmentTexture;
+      settex.texture = view.texture;
+      settex.index = uint8_t(i);
+    }
+    for (uint32_t i = 0; i < kD3D9VSSamplers; i++) {
+      if (!vertex_textures[i].texture.ptr())
+        continue;
+      auto &view = ctx.access<PipelineStage::Vertex>(
+          vertex_textures[i].texture, vertex_textures[i].view, ResourceAccess::Read
+      );
+      auto &settex = ctx.encodeRenderCommand<wmtcmd_render_settexture>();
+      settex.type = WMTRenderCommandSetVertexTexture;
       settex.texture = view.texture;
       settex.index = uint8_t(i);
     }
@@ -901,12 +944,13 @@ D3D9Renderer::draw(const D3D9State &state, const D3D9DrawTargets &targets, const
 
 void
 D3D9Renderer::fillRects(
-    const D3D9DrawTargets &targets, const std::vector<RECT> &rects, DWORD flags, D3DCOLOR color, float z,
-    DWORD stencil
+    const D3D9State *state, const D3D9DrawTargets &targets, const std::vector<RECT> &rects, DWORD flags,
+    D3DCOLOR color, float z, DWORD stencil
 ) {
   if (rects.empty())
     return;
-  auto output = outputKey(nullptr, targets, flags & D3DCLEAR_TARGET);
+  bool srgb_write = (flags & D3DCLEAR_TARGET) && srgbWrite(state, targets);
+  auto output = outputKey(nullptr, targets, flags & D3DCLEAR_TARGET, srgb_write);
   auto pso = pipelines_.clear(output);
   if (!pso)
     return;
@@ -939,7 +983,7 @@ D3D9Renderer::fillRects(
   auto &stream = device_->stream();
   auto [buffer, offset] = stream.stage(data.data(), data.size() * sizeof(float), 256);
 
-  beginPass(targets);
+  beginPass(targets, srgb_write);
   stream.emit([pso = WMT::Reference<WMT::RenderPipelineState>(pso),
                dsso = WMT::Reference<WMT::DepthStencilState>(dsso), stencil = uint8_t(stencil), buffer, offset,
                width, height, count = uint32_t(rects.size())](ArgumentEncodingContext &ctx) {
@@ -987,7 +1031,7 @@ D3D9Renderer::fillRects(
 HRESULT
 D3D9Renderer::blit(MTLD3D9Surface *src, const RECT &src_rect, MTLD3D9Surface *dst, const RECT &dst_rect, bool linear) {
   D3D9DrawTargets targets = {dst, nullptr};
-  auto output = outputKey(nullptr, targets, true);
+  auto output = outputKey(nullptr, targets, true, false);
   auto pso = pipelines_.blit(output, linear);
   if (!pso)
     return D3DERR_DRIVERINTERNALERROR;
@@ -1006,7 +1050,7 @@ D3D9Renderer::blit(MTLD3D9Surface *src, const RECT &src_rect, MTLD3D9Surface *ds
   auto &stream = device_->stream();
   auto [buffer, offset] = stream.stage(data, sizeof(data), 256);
 
-  beginPass(targets);
+  beginPass(targets, false);
   stream.emit([pso = WMT::Reference<WMT::RenderPipelineState>(pso),
                dsso = WMT::Reference<WMT::DepthStencilState>(dsso), buffer, offset, texture = src->texture(),
                view = src->view(), width = dst->width(), height = dst->height()](ArgumentEncodingContext &ctx) {

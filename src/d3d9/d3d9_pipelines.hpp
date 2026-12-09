@@ -90,7 +90,7 @@ private:
   struct VSFunctionKey {
     uint64_t shader;
     D3D9VSKey key;
-    uint8_t padding[4];
+    uint8_t padding[8];
     bool
     operator==(const VSFunctionKey &other) const {
       return std::memcmp(this, &other, sizeof(*this)) == 0;

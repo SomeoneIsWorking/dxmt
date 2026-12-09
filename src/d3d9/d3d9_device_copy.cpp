@@ -66,16 +66,17 @@ MTLD3D9Device::UpdateTexture(IDirect3DBaseTexture9 *pSourceTexture, IDirect3DBas
       while (src_level < src_image.desc().levels && src_image.width(src_level) > dst_image.width(level))
         src_level++;
       if (src_level == src_image.desc().levels || src_image.width(src_level) != dst_image.width(level) ||
-          src_image.height(src_level) != dst_image.height(level))
+          src_image.height(src_level) != dst_image.height(level) ||
+          src_image.depth(src_level) != dst_image.depth(level))
         return D3DERR_INVALIDCALL;
       uint32_t src_sub = src_image.subresource(face, src_level);
       uint32_t dst_sub = dst_image.subresource(face, level);
       uint8_t *data;
-      uint32_t pitch;
-      HRESULT hr = src_image.cpuData(src_sub, data, pitch);
+      uint32_t pitch, slice_pitch;
+      HRESULT hr = src_image.cpuData(src_sub, data, pitch, slice_pitch);
       if (FAILED(hr))
         return hr;
-      dst_image.uploadRows(dst_sub, dst_image.bounds(dst_sub), data, pitch);
+      dst_image.uploadBox(dst_sub, dst_image.boxBounds(dst_sub), data, pitch, slice_pitch);
       dst_image.gpuWrote(dst_sub);
     }
   }
@@ -174,7 +175,7 @@ MTLD3D9Device::ColorFill(IDirect3DSurface9 *pSurface, const RECT *pRect, D3DCOLO
   RECT rect = RectOrBounds(pRect, *surface);
   if (!RectInside(rect, surface->width(), surface->height()))
     return D3DERR_INVALIDCALL;
-  renderer_->fillRects({surface, nullptr}, {rect}, D3DCLEAR_TARGET, color, 0.0f, 0);
+  renderer_->fillRects(nullptr, {surface, nullptr}, {rect}, D3DCLEAR_TARGET, color, 0.0f, 0);
   surface->image()->gpuWrote(surface->subresource());
   return D3D_OK;
 }
@@ -185,7 +186,7 @@ MTLD3D9Device::fillDepth(MTLD3D9Surface *surface, const RECT &rect, float z) {
     return D3DERR_INVALIDCALL;
   if (!RectInside(rect, surface->width(), surface->height()))
     return D3DERR_INVALIDCALL;
-  renderer_->fillRects({nullptr, surface}, {rect}, D3DCLEAR_ZBUFFER, 0, z, 0);
+  renderer_->fillRects(nullptr, {nullptr, surface}, {rect}, D3DCLEAR_ZBUFFER, 0, z, 0);
   surface->image()->gpuWrote(surface->subresource());
   return D3D_OK;
 }

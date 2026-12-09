@@ -24,6 +24,7 @@ constexpr unsigned kD3D9RenderStateCount = 256;
 constexpr unsigned kD3D9TextureStageCount = 8;
 constexpr unsigned kD3D9TextureStageStateCount = 33; // D3DTSS_CONSTANT + 1
 constexpr unsigned kD3D9SamplerCount = 21;           // 16 pixel + D3DDMAPSAMPLER + 4 vertex
+constexpr unsigned kD3D9VertexSamplerSlot = 17;      // D3DVERTEXTEXTURESAMPLER0's slot
 constexpr unsigned kD3D9SamplerStateCount = 14;      // D3DSAMP_DMAPOFFSET + 1
 
 struct D3D9DefaultStateArrays {

@@ -19,6 +19,7 @@ inline constexpr uint32_t kD3D9PSFloatConstants = 224;
 inline constexpr uint32_t kD3D9ShaderIntConstants = 16;
 inline constexpr uint32_t kD3D9ShaderBoolConstants = 16;
 inline constexpr uint32_t kD3D9PSSamplers = 16;
+inline constexpr uint32_t kD3D9VSSamplers = 4; // D3DVERTEXTEXTURESAMPLER0-3
 inline constexpr uint32_t kD3D9ShaderClipPlanes = 6;
 
 // Stage values link by D3DDECLUSAGE * 16 + usage index.
@@ -66,6 +67,7 @@ struct D3D9VSKey {
   uint8_t clip_planes; // enabled planes, bit per plane
   uint8_t fog_table;   // the fog output carries the depth, for table fog
   uint8_t padding;
+  D3D9SamplerKey samplers[kD3D9VSSamplers];
 };
 static_assert(std::has_unique_object_representations_v<D3D9VSKey>);
 

@@ -11,6 +11,7 @@ d3d9_core_src = [
   'd3d9_device_shader.cpp',
   'd3d9_swapchain.cpp',
   'd3d9_surface.cpp',
+  'd3d9_volume.cpp',
   'd3d9_texture.cpp',
   'd3d9_msl_prelude.cpp',
   'd3d9_image.cpp',
