@@ -7,10 +7,9 @@ namespace dxmt {
 MTLD3D9Surface::MTLD3D9Surface(
     MTLD3D9Device *device, Rc<D3D9Image> image, uint32_t subresource, D3D9SurfaceContainer *container
 ) :
-    MTLD3D9Resource(device, image->desc().pool),
+    MTLD3D9Contained(container, device, image->desc().pool),
     image_(std::move(image)),
-    subresource_(subresource),
-    container_(container) {}
+    subresource_(subresource) {}
 
 MTLD3D9Surface::~MTLD3D9Surface() {
   if (dc_) {
@@ -18,34 +17,6 @@ MTLD3D9Surface::~MTLD3D9Surface() {
     DeleteObject(dc_bitmap_);
     DeleteDC(dc_);
   }
-}
-
-ULONG STDMETHODCALLTYPE
-MTLD3D9Surface::AddRef() {
-  if (container_)
-    return container_->containerInterface()->AddRef();
-  return MTLD3D9Resource::AddRef();
-}
-
-ULONG STDMETHODCALLTYPE
-MTLD3D9Surface::Release() {
-  if (container_)
-    return container_->containerInterface()->Release();
-  return MTLD3D9Resource::Release();
-}
-
-void
-MTLD3D9Surface::AddRefPrivate() {
-  if (container_)
-    return container_->containerAddRefPrivate();
-  MTLD3D9Resource::AddRefPrivate();
-}
-
-void
-MTLD3D9Surface::ReleasePrivate() {
-  if (container_)
-    return container_->containerReleasePrivate();
-  MTLD3D9Resource::ReleasePrivate();
 }
 
 HRESULT STDMETHODCALLTYPE
@@ -58,15 +29,6 @@ MTLD3D9Surface::QueryInterface(REFIID riid, void **ppvObject) {
     return S_OK;
   }
   return E_NOINTERFACE;
-}
-
-HRESULT STDMETHODCALLTYPE
-MTLD3D9Surface::GetContainer(REFIID riid, void **ppContainer) {
-  if (!ppContainer)
-    return D3DERR_INVALIDCALL;
-  if (container_)
-    return container_->containerInterface()->QueryInterface(riid, ppContainer);
-  return D3D9DeviceAsInterface(device_)->QueryInterface(riid, ppContainer);
 }
 
 D3DSURFACE_DESC

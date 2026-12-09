@@ -6,8 +6,8 @@
 
 namespace dxmt {
 
-// A texture or swap chain that owns surfaces. Their references count on it, as in D3D9: a
-// texture stays alive while any of its level surfaces is referenced.
+// A texture or swap chain that owns surfaces or volumes. Their references count on it, as in
+// D3D9: a texture stays alive while any of its levels is referenced.
 class D3D9SurfaceContainer {
 public:
   virtual IUnknown *containerInterface() = 0;
@@ -15,17 +15,61 @@ public:
   virtual void containerReleasePrivate() = 0;
 };
 
+// A surface or volume: its references count on its container, or on itself when it has none.
+template <typename Parent> class MTLD3D9Contained : public Parent {
+public:
+  template <typename... Args>
+  MTLD3D9Contained(D3D9SurfaceContainer *container, Args &&...args) :
+      Parent(std::forward<Args>(args)...),
+      container_(container) {}
+
+  ULONG STDMETHODCALLTYPE
+  AddRef() override {
+    if (container_)
+      return container_->containerInterface()->AddRef();
+    return Parent::AddRef();
+  }
+
+  ULONG STDMETHODCALLTYPE
+  Release() override {
+    if (container_)
+      return container_->containerInterface()->Release();
+    return Parent::Release();
+  }
+
+  void
+  AddRefPrivate() {
+    if (container_)
+      return container_->containerAddRefPrivate();
+    Parent::AddRefPrivate();
+  }
+
+  void
+  ReleasePrivate() {
+    if (container_)
+      return container_->containerReleasePrivate();
+    Parent::ReleasePrivate();
+  }
+
+  HRESULT STDMETHODCALLTYPE
+  GetContainer(REFIID riid, void **ppContainer) override {
+    if (!ppContainer)
+      return D3DERR_INVALIDCALL;
+    if (container_)
+      return container_->containerInterface()->QueryInterface(riid, ppContainer);
+    return D3D9DeviceAsInterface(this->device_)->QueryInterface(riid, ppContainer);
+  }
+
+protected:
+  D3D9SurfaceContainer *container_;
+};
+
 // One level of one face of a D3D9Image. A standalone surface (render target, depth stencil,
 // offscreen plain) has no container and counts its own references.
-class MTLD3D9Surface final : public MTLD3D9Resource<IDirect3DSurface9> {
+class MTLD3D9Surface final : public MTLD3D9Contained<MTLD3D9Resource<IDirect3DSurface9>> {
 public:
   MTLD3D9Surface(MTLD3D9Device *device, Rc<D3D9Image> image, uint32_t subresource, D3D9SurfaceContainer *container);
   ~MTLD3D9Surface();
-
-  ULONG STDMETHODCALLTYPE AddRef() override;
-  ULONG STDMETHODCALLTYPE Release() override;
-  void AddRefPrivate();
-  void ReleasePrivate();
 
   HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void **ppvObject) override;
 
@@ -34,7 +78,6 @@ public:
     return D3DRTYPE_SURFACE;
   }
 
-  HRESULT STDMETHODCALLTYPE GetContainer(REFIID riid, void **ppContainer) override;
   HRESULT STDMETHODCALLTYPE GetDesc(D3DSURFACE_DESC *pDesc) override;
   HRESULT STDMETHODCALLTYPE LockRect(D3DLOCKED_RECT *pLockedRect, const RECT *pRect, DWORD Flags) override;
   HRESULT STDMETHODCALLTYPE UnlockRect() override;
@@ -77,7 +120,6 @@ public:
 private:
   Rc<D3D9Image> image_;
   uint32_t subresource_;
-  D3D9SurfaceContainer *container_;
   HDC dc_ = nullptr;
   HBITMAP dc_bitmap_ = nullptr;
   HGDIOBJ dc_old_bitmap_ = nullptr;

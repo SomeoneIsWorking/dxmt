@@ -76,11 +76,11 @@ protected:
 };
 
 /*
- * IDirect3DResource9 on top of a device child.
+ * Private data (SetPrivateData and friends) on top of a device child: resources and volumes.
  */
-template <typename Base> class MTLD3D9Resource : public MTLD3D9DeviceChild<Base> {
+template <typename Base> class MTLD3D9PrivateDataChild : public MTLD3D9DeviceChild<Base> {
 public:
-  MTLD3D9Resource(MTLD3D9Device *device, D3DPOOL pool) : MTLD3D9DeviceChild<Base>(device), pool_(pool) {}
+  using MTLD3D9DeviceChild<Base>::MTLD3D9DeviceChild;
 
   HRESULT STDMETHODCALLTYPE
   SetPrivateData(REFGUID refguid, const void *pData, DWORD SizeOfData, DWORD Flags) override {
@@ -113,6 +113,22 @@ public:
     return FAILED(hr) ? D3DERR_NOTFOUND : D3D_OK;
   }
 
+  HRESULT STDMETHODCALLTYPE
+  GetDevice(IDirect3DDevice9 **ppDevice) override {
+    return MTLD3D9DeviceChild<Base>::GetDevice(ppDevice);
+  }
+
+protected:
+  ComPrivateData private_data_;
+};
+
+/*
+ * IDirect3DResource9 on top of a device child.
+ */
+template <typename Base> class MTLD3D9Resource : public MTLD3D9PrivateDataChild<Base> {
+public:
+  MTLD3D9Resource(MTLD3D9Device *device, D3DPOOL pool) : MTLD3D9PrivateDataChild<Base>(device), pool_(pool) {}
+
   DWORD STDMETHODCALLTYPE
   SetPriority(DWORD PriorityNew) override {
     DWORD old = priority_;
@@ -128,11 +144,6 @@ public:
   void STDMETHODCALLTYPE
   PreLoad() override {}
 
-  HRESULT STDMETHODCALLTYPE
-  GetDevice(IDirect3DDevice9 **ppDevice) override {
-    return MTLD3D9DeviceChild<Base>::GetDevice(ppDevice);
-  }
-
   D3DPOOL
   pool() const {
     return pool_;
@@ -141,7 +152,6 @@ public:
 protected:
   D3DPOOL pool_;
   DWORD priority_ = 0;
-  ComPrivateData private_data_;
 };
 
 } // namespace dxmt
