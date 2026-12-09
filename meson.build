@@ -158,6 +158,12 @@ if dxmt_crossbuild
     compiler_args += [
       '-mpreferred-stack-boundary=2'
     ]
+    # SSE float math: mingw's i686 default is x87, which Rosetta 2 emulates slowly
+    compiler_args += [
+      '-msse',
+      '-msse2',
+      '-mfpmath=sse',
+    ]
     if wine_builtin_dll
       windows_native_install_dir = 'i386-windows'
     else
