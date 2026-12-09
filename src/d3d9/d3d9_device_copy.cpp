@@ -1,4 +1,5 @@
 #include "d3d9_device.hpp"
+#include <algorithm>
 #include <cstring>
 
 namespace dxmt {
@@ -90,6 +91,45 @@ MTLD3D9Device::UpdateSurface(
   if (!RectInside(src_rect, src->width(), src->height()) || !RectInside(dst_rect, dst->width(), dst->height()))
     return D3DERR_INVALIDCALL;
   return copyRect(src, src_rect, dst, at);
+}
+
+HRESULT
+MTLD3D9Device::copyRects(
+    MTLD3D9Surface *src, const RECT *src_rects, UINT count, MTLD3D9Surface *dst, const POINT *dst_points
+) {
+  auto &format = src->image()->format();
+  if (src->image()->desc().format != dst->image()->desc().format || format.depth)
+    return D3DERR_INVALIDCALL;
+
+  // No rectangles copy the whole source to the origin, cut to the destination only when no points are given either.
+  RECT whole = {0, 0, LONG(src->width()), LONG(src->height())};
+  POINT origin = {0, 0};
+  if (!src_rects) {
+    if (!dst_points) {
+      whole.right = std::min(whole.right, LONG(dst->width()));
+      whole.bottom = std::min(whole.bottom, LONG(dst->height()));
+    }
+    count = 1;
+    src_rects = &whole;
+    dst_points = &origin;
+  }
+
+  LONG align = format.block ? 4 : 1;
+  auto point = [&](UINT i) { return dst_points ? dst_points[i] : POINT{src_rects[i].left, src_rects[i].top}; };
+  for (UINT i = 0; i < count; i++) {
+    const RECT &r = src_rects[i];
+    POINT at = point(i);
+    RECT dst_rect = {at.x, at.y, at.x + (r.right - r.left), at.y + (r.bottom - r.top)};
+    if (!RectInside(r, src->width(), src->height()) || !RectInside(dst_rect, dst->width(), dst->height()) ||
+        r.left % align || r.top % align || r.right % align || r.bottom % align || at.x % align || at.y % align)
+      return D3DERR_INVALIDCALL;
+  }
+  for (UINT i = 0; i < count; i++) {
+    HRESULT hr = copyRect(src, src_rects[i], dst, point(i));
+    if (FAILED(hr))
+      return hr;
+  }
+  return D3D_OK;
 }
 
 HRESULT STDMETHODCALLTYPE

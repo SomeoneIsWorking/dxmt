@@ -33,6 +33,7 @@ struct D3D9DefaultStateArrays {
   DWORD (&sampler_states)[kD3D9SamplerCount][kD3D9SamplerStateCount];
 };
 
-void D3D9InitDefaultState(const D3D9DefaultStateArrays &state, bool auto_depth_stencil);
+// `d3d8` takes D3D8's defaults where they differ.
+void D3D9InitDefaultState(const D3D9DefaultStateArrays &state, bool auto_depth_stencil, bool d3d8);
 
 } // namespace dxmt

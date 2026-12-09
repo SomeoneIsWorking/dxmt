@@ -5,8 +5,8 @@
 namespace dxmt {
 
 void
-D3D9State::reset(bool auto_depth_stencil, const D3DVIEWPORT9 &full_viewport) {
-  D3D9InitDefaultState({render_states, texture_stage_states, sampler_states}, auto_depth_stencil);
+D3D9State::reset(bool auto_depth_stencil, const D3DVIEWPORT9 &full_viewport, bool d3d8) {
+  D3D9InitDefaultState({render_states, texture_stage_states, sampler_states}, auto_depth_stencil, d3d8);
   for (auto &m : transforms) {
     m = {};
     m._11 = m._22 = m._33 = m._44 = 1.0f;

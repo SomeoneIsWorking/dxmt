@@ -71,8 +71,8 @@ struct D3D9State {
   D3D9ShaderConstants<kD3D9VSFloatConstants> vs_constants;
   D3D9ShaderConstants<kD3D9PSFloatConstants> ps_constants;
 
-  // The state a device starts with and returns to on Reset.
-  void reset(bool auto_depth_stencil, const D3DVIEWPORT9 &full_viewport);
+  // The state a device starts with and returns to on Reset; `d3d8` takes D3D8's defaults.
+  void reset(bool auto_depth_stencil, const D3DVIEWPORT9 &full_viewport, bool d3d8);
 };
 
 // Which parts of a D3D9State a state block holds.

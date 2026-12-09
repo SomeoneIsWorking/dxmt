@@ -3,6 +3,7 @@
 #include "Metal.hpp"
 #include "com/com_object.hpp"
 #include "d3d9.h"
+#include "d3d9_legacy_bridge.hpp"
 
 namespace dxmt {
 
@@ -72,8 +73,21 @@ public:
   /* fills caps for the one adapter; shared with IDirect3DDevice9::GetDeviceCaps */
   void fillCaps(D3DDEVTYPE DeviceType, D3DCAPS9 *pCaps);
 
+  // D3D8 runs on this object (d3d8.dll asked through the bridge): it and its devices keep D3D8's rules.
+  bool
+  d3d8() const {
+    return d3d8_;
+  }
+
+  void
+  setD3D8() {
+    d3d8_ = true;
+  }
+
 private:
   bool extended_;
+  bool d3d8_ = false;
+  MTLD3D9InterfaceBridge bridge_{this};
   WMT::Reference<WMT::Device> device_;
 };
 

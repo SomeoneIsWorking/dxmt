@@ -12,8 +12,7 @@
  *
  * Altered for DXMT: the values are written into plain arrays indexed by the
  * D3D9 enums instead of DXVK's state object, the bind calls are dropped,
- * D3DRS_POINTSIZE_MAX uses a fixed limit instead of the Vulkan device limit,
- * and the D3D8 compatibility branch is gone.
+ * and D3DRS_POINTSIZE_MAX uses a fixed limit instead of the Vulkan device limit.
  */
 
 #include "d3d9_state_defaults.hpp"
@@ -29,7 +28,7 @@ FloatBits(float f) {
 }
 
 void
-D3D9InitDefaultState(const D3D9DefaultStateArrays &state, bool auto_depth_stencil) {
+D3D9InitDefaultState(const D3D9DefaultStateArrays &state, bool auto_depth_stencil, bool d3d8) {
   auto &rs = state.render_states;
   std::memset(rs, 0, sizeof(rs));
 
@@ -112,7 +111,7 @@ D3D9InitDefaultState(const D3D9DefaultStateArrays &state, bool auto_depth_stenci
   rs[D3DRS_POINTSCALE_B] = FloatBits(0.0f);
   rs[D3DRS_POINTSCALE_C] = FloatBits(0.0f);
   rs[D3DRS_POINTSIZE] = FloatBits(1.0f);
-  rs[D3DRS_POINTSIZE_MIN] = FloatBits(1.0f);
+  rs[D3DRS_POINTSIZE_MIN] = FloatBits(d3d8 ? 0.0f : 1.0f);
   rs[D3DRS_POINTSIZE_MAX] = FloatBits(256.0f);
 
   rs[D3DRS_SRGBWRITEENABLE] = 0;

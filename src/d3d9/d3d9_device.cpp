@@ -17,7 +17,8 @@ MTLD3D9Device::MTLD3D9Device(
     device_type_(device_type),
     focus_window_(focus_window),
     behavior_flags_(behavior_flags),
-    extended_(extended) {
+    extended_(extended),
+    d3d8_(parent->d3d8()) {
   dxmt_device_ = CreateDXMTDevice({.device = parent->device()});
   stream_ = std::make_unique<D3D9CommandStream>(dxmt_device_->device(), dxmt_device_->queue());
   renderer_ = std::make_unique<D3D9Renderer>(this);
@@ -77,7 +78,7 @@ MTLD3D9Device::initialize(const D3DPRESENT_PARAMETERS &params) {
 void
 MTLD3D9Device::resetState() {
   auto &pp = swapchain_->presentParameters();
-  state_.reset(pp.EnableAutoDepthStencil, {0, 0, pp.BackBufferWidth, pp.BackBufferHeight, 0.0f, 1.0f});
+  state_.reset(pp.EnableAutoDepthStencil, {0, 0, pp.BackBufferWidth, pp.BackBufferHeight, 0.0f, 1.0f}, d3d8_);
   render_target_ = swapchain_->backBuffer();
   depth_stencil_ = auto_depth_stencil_;
   recording_ = nullptr;
@@ -97,6 +98,10 @@ MTLD3D9Device::QueryInterface(REFIID riid, void **ppvObject) {
   if (riid == __uuidof(IUnknown) || riid == __uuidof(IDirect3DDevice9) ||
       (extended_ && riid == __uuidof(IDirect3DDevice9Ex))) {
     *ppvObject = ref(this);
+    return S_OK;
+  }
+  if (riid == __uuidof(IDxmtLegacyD3DDeviceBridge)) {
+    *ppvObject = ref(&bridge_);
     return S_OK;
   }
   return E_NOINTERFACE;

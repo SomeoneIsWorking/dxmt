@@ -6,7 +6,7 @@ namespace dxmt {
 MTLD3D9StateBlock::MTLD3D9StateBlock(MTLD3D9Device *device, const D3D9StateMask &mask) :
     MTLD3D9DeviceChild(device),
     mask_(mask) {
-  state_.reset(false, {});
+  state_.reset(false, {}, device->d3d8());
 }
 
 HRESULT STDMETHODCALLTYPE

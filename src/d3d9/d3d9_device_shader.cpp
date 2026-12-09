@@ -9,6 +9,8 @@ namespace {
 template <typename Shader>
 HRESULT
 CreateShader(MTLD3D9Device *device, uint64_t id, const DWORD *function, bool pixel, Shader **out) {
+  // D3D8 has vs_1_1 and ps_1_4 at most
+  uint32_t max_version = !device->d3d8() ? 0x300 : pixel ? 0x104 : 0x101;
   if (!out)
     return D3DERR_INVALIDCALL;
   *out = nullptr;
@@ -16,7 +18,7 @@ CreateShader(MTLD3D9Device *device, uint64_t id, const DWORD *function, bool pix
     return D3DERR_INVALIDCALL;
   D3D9ShaderProgram program;
   size_t size = 0;
-  if (!D3D9DecodeShader(function, program, size) || program.pixel != pixel)
+  if (!D3D9DecodeShader(function, program, size) || program.pixel != pixel || program.version() > max_version)
     return D3DERR_INVALIDCALL;
   *out = ref(new Shader(device, id, function, size, std::move(program)));
   return D3D_OK;

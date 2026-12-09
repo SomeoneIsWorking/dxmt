@@ -6,6 +6,7 @@
 #include "d3d9_command_stream.hpp"
 #include "d3d9_display.hpp"
 #include "d3d9_interface.hpp"
+#include "d3d9_legacy_bridge.hpp"
 #include "d3d9_renderer.hpp"
 #include "d3d9_state.hpp"
 #include "d3d9_state_block.hpp"
@@ -76,6 +77,15 @@ public:
 
   // Commits the current command chunk and blocks until the GPU has run it.
   void waitIdle();
+
+  // The device was made for D3D8 (MTLD3D9Interface::d3d8).
+  bool
+  d3d8() const {
+    return d3d8_;
+  }
+
+  // D3D8's CopyRects: rectangles of one surface into another of the same format, without stretching.
+  HRESULT copyRects(MTLD3D9Surface *src, const RECT *src_rects, UINT count, MTLD3D9Surface *dst, const POINT *dst_points);
 
   /* IUnknown */
   HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void **ppvObject) override;
@@ -336,6 +346,8 @@ private:
   HWND focus_window_;
   DWORD behavior_flags_;
   bool extended_;
+  bool d3d8_;
+  MTLD3D9DeviceBridge bridge_{this};
 
   std::unique_ptr<dxmt::Device> dxmt_device_;
   std::unique_ptr<D3D9CommandStream> stream_;

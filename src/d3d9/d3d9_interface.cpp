@@ -69,6 +69,10 @@ MTLD3D9Interface::QueryInterface(REFIID riid, void **ppvObject) {
     *ppvObject = ref(this);
     return S_OK;
   }
+  if (riid == __uuidof(IDxmtLegacyD3DInterfaceBridge)) {
+    *ppvObject = ref(&bridge_);
+    return S_OK;
+  }
   return E_NOINTERFACE;
 }
 
