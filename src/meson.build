@@ -15,6 +15,7 @@ subdir('d3d10')
 if get_option('enable_d3d9')
 subdir('d3d9')
 subdir('ddraw')
+subdir('d3d8')
 endif
 
 if get_option('enable_d3d12')
