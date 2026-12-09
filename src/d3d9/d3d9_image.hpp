@@ -113,6 +113,16 @@ public:
   // The same with the bytes between a volume's slices.
   HRESULT cpuData(uint32_t sub, uint8_t *&data, uint32_t &pitch, uint32_t &slice_pitch);
 
+  // Reads a rectangle of slice `z` of a subresource from the Metal texture into CPU memory in the
+  // D3D9 layout, waiting for the GPU. Only formats stored as D3D9 lays them out can be read.
+  HRESULT readRect(uint32_t sub, const RECT &rect, uint32_t z, uint8_t *dst, uint32_t dst_pitch);
+
+  // The CPU copy of a subresource holds what the GPU has, so reading it needs no GPU work.
+  bool
+  cpuValid(uint32_t sub) const {
+    return subs_[sub].cpu_valid;
+  }
+
   // Uploads a rectangle of the CPU copy into the Metal texture.
   void upload(uint32_t sub, const RECT &rect);
 

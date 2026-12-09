@@ -47,12 +47,23 @@ MTLD3D9Device::copyRect(MTLD3D9Surface *src, const RECT &rect, MTLD3D9Surface *d
     return D3D_OK;
   }
 
+  auto &format = src->image()->format();
+  if (src->texture() && !src->image()->cpuValid(src->subresource())) {
+    // GPU to CPU (GetRenderTargetData): read the rectangle straight into the destination's copy.
+    uint8_t *dst_data;
+    uint32_t dst_pitch;
+    HRESULT hr = dst->image()->cpuData(dst->subresource(), dst_data, dst_pitch);
+    if (FAILED(hr))
+      return hr;
+    dst_data += size_t(D3D9RowCount(format, at.y)) * dst_pitch + D3D9RowBytes(format, at.x);
+    return src->image()->readRect(src->subresource(), rect, 0, dst_data, dst_pitch);
+  }
+
   uint8_t *src_data;
   uint32_t src_pitch;
   HRESULT hr = src->image()->cpuData(src->subresource(), src_data, src_pitch);
   if (FAILED(hr))
     return hr;
-  auto &format = src->image()->format();
   src_data += size_t(D3D9RowCount(format, rect.top)) * src_pitch + D3D9RowBytes(format, rect.left);
   if (dst->texture()) {
     RECT dst_rect = {at.x, at.y, LONG(at.x + w), LONG(at.y + h)};

@@ -177,31 +177,36 @@ D3D9Image::byteOffset(uint32_t row_pitch, uint32_t slice_pitch, const D3DBOX &bo
 }
 
 HRESULT
-D3D9Image::readBack(uint32_t index) {
-  auto &sub = subs_[index];
+D3D9Image::readRect(uint32_t index, const RECT &rect, uint32_t z, uint8_t *dst, uint32_t dst_pitch) {
   bool same_layout = format_.upload == D3D9Upload::Copy || format_.upload == D3D9Upload::AlphaOne32 ||
                      format_.upload == D3D9Upload::AlphaOne1555 || format_.upload == D3D9Upload::AlphaOne4444;
   if (!same_layout || format_.depth) {
     ERR("d3d9: reading back a ", desc_.format, " image isn't handled");
     return D3DERR_INVALIDCALL;
   }
+  uint32_t w = rect.right - rect.left, h = rect.bottom - rect.top;
+  uint32_t row_bytes = D3D9MetalRowBytes(format_, w);
+  uint32_t rows = D3D9RowCount(format_, h);
+  return device_->stream().readTexture(
+      texture_, level(index), face(index), rect.left, rect.top, z, w, h, row_bytes, rows,
+      [&](const uint8_t *data, uint32_t bytes_per_row) {
+        for (uint32_t y = 0; y < rows; y++)
+          std::memcpy(dst + size_t(y) * dst_pitch, data + size_t(y) * bytes_per_row, row_bytes);
+      }
+  );
+}
+
+HRESULT
+D3D9Image::readBack(uint32_t index) {
+  auto &sub = subs_[index];
   uint32_t lvl = level(index);
   uint32_t w = width(lvl), h = height(lvl);
   if (format_.block) {
     w = (w + 3) & ~3u;
     h = (h + 3) & ~3u;
   }
-  uint32_t row_bytes = D3D9MetalRowBytes(format_, w);
-  uint32_t rows = D3D9RowCount(format_, h);
   for (uint32_t z = 0; z < depth(lvl); z++) {
-    uint8_t *slice = sub.data.data() + size_t(z) * sub.slice_pitch;
-    HRESULT hr = device_->stream().readTexture(
-        texture_, lvl, face(index), 0, 0, z, w, h, row_bytes, rows,
-        [&](const uint8_t *data, uint32_t bytes_per_row) {
-          for (uint32_t y = 0; y < rows; y++)
-            std::memcpy(slice + size_t(y) * sub.pitch, data + size_t(y) * bytes_per_row, row_bytes);
-        }
-    );
+    HRESULT hr = readRect(index, {0, 0, LONG(w), LONG(h)}, z, sub.data.data() + size_t(z) * sub.slice_pitch, sub.pitch);
     if (FAILED(hr))
       return hr;
   }

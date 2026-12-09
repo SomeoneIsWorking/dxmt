@@ -98,13 +98,18 @@ D3D9CommandStream::readTexture(
 ) {
   uint32_t bytes_total = bytes_per_row * rows;
   std::optional<D3D9Trace::Step> step(std::in_place, trace_, "readTexture", "allocate");
-  Rc<Buffer> readback = new Buffer(bytes_total, device_);
-  Flags<BufferAllocationFlag> flags;
+  // One read-back buffer serves every read: each read waits for the GPU before the next is recorded.
+  if (!readback_ || readback_->length() < bytes_total) {
+    readback_ = new Buffer(bytes_total, device_);
+    Flags<BufferAllocationFlag> flags;
 #ifdef __i386__
-  flags.set(BufferAllocationFlag::CpuPlaced);
+    flags.set(BufferAllocationFlag::CpuPlaced);
 #endif
-  auto allocation = readback->allocate(flags);
-  auto _ = readback->rename(Rc(allocation));
+    readback_allocation_ = readback_->allocate(flags);
+    auto _ = readback_->rename(Rc(readback_allocation_));
+  }
+  auto readback = readback_;
+  auto allocation = readback_allocation_;
   step.emplace(trace_, "readTexture", "encode");
 
   endPass();

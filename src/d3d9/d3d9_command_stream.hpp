@@ -1,6 +1,7 @@
 #pragma once
 
 #include "d3d9.h"
+#include "dxmt_buffer.hpp"
 #include "dxmt_command_queue.hpp"
 #include "dxmt_context.hpp"
 #include "dxmt_texture.hpp"
@@ -80,6 +81,8 @@ private:
   WMT::Device device_;
   CommandQueue &queue_;
   D3D9Trace &trace_;
+  Rc<Buffer> readback_;
+  Rc<BufferAllocation> readback_allocation_;
   bool render_open_ = false;
   D3D9RenderTargets targets_;
 };
