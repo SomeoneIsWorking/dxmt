@@ -87,7 +87,8 @@ MTLD3D9Interface::GetAdapterIdentifier(UINT Adapter, DWORD Flags, D3DADAPTER_IDE
   if (Adapter != 0 || !pIdentifier)
     return D3DERR_INVALIDCALL;
   std::memset(pIdentifier, 0, sizeof(*pIdentifier));
-  std::strncpy(pIdentifier->Driver, "dxmt", sizeof(pIdentifier->Driver) - 1);
+  // games open System32\<Driver> to date the driver; winemetal.dll is the module that drives Metal
+  std::strncpy(pIdentifier->Driver, "winemetal.dll", sizeof(pIdentifier->Driver) - 1);
   auto name = device_.name().getUTF8String();
   std::strncpy(pIdentifier->Description, name.c_str(), sizeof(pIdentifier->Description) - 1);
   std::strncpy(pIdentifier->DeviceName, "\\\\.\\DISPLAY1", sizeof(pIdentifier->DeviceName) - 1);

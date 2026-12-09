@@ -14,10 +14,13 @@
  * builtin-marked DLL in the app directory with its own builtin d3d9 (wined3d),
  * so for this kind of run either build with -Dwine_builtin_dll=false or clear
  * the 16-byte "Wine builtin DLL" marker at offset 0x40 of the copy. The
- * adapter line prints "driver dxmt" when the DXMT d3d9 is the one in use.
+ * adapter line prints "driver winemetal.dll" when the DXMT d3d9 is the one in use.
+ *
+ * The adapter's Driver must name a file in the system folder dated 2002 or
+ * later: PopCap games date it to decide whether the card runs 3D.
  *
  * Exit code 0 when both the clear color (at a corner) and the triangle
- * color (at its centroid) match, 1 when a pixel is wrong, 2 when a call fails.
+ * color (at its centroid) match and the driver file is found, 1 when a pixel is wrong, 2 when a call fails.
  */
 
 #define COBJMACROS
@@ -62,6 +65,27 @@ check_pixels(const char *label, const D3DLOCKED_RECT *locked, int ox, int oy, in
   return corner_ok && centroid_ok;
 }
 
+/* PopCap's card test: GetSystemDirectory + "\\" + Driver, opened and dated by its last write. */
+static int
+check_driver_file(const char *driver) {
+  char path[MAX_PATH];
+  FILETIME written;
+  SYSTEMTIME date;
+  HANDLE file;
+  int ok = 0;
+
+  GetSystemDirectoryA(path, MAX_PATH);
+  lstrcatA(path, "\\");
+  lstrcatA(path, driver);
+  file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+  if (file != INVALID_HANDLE_VALUE) {
+    ok = GetFileTime(file, NULL, NULL, &written) && FileTimeToSystemTime(&written, &date) && date.wYear >= 2002;
+    CloseHandle(file);
+  }
+  printf("driver file %s: %s\n", path, ok ? "ok" : "MISSING or undated");
+  return ok;
+}
+
 static void
 pump(void) {
   MSG msg;
@@ -87,7 +111,7 @@ main(void) {
   D3DPRESENT_PARAMETERS pp = {0};
   D3DLOCKED_RECT locked;
   void *data;
-  int frame, ok = 0, result = 2;
+  int frame, ok = 0, driver_ok = 0, result = 2;
   const struct vertex tri[3] = {
       {64.0f, 192.0f, 0.5f, 1.0f, TRI_COLOR},
       {128.0f, 48.0f, 0.5f, 1.0f, TRI_COLOR},
@@ -115,8 +139,10 @@ main(void) {
     printf("FAIL: Direct3DCreate9 returned NULL\n");
     return 2;
   }
-  if (SUCCEEDED(IDirect3D9_GetAdapterIdentifier(d3d, 0, 0, &id)))
+  if (SUCCEEDED(IDirect3D9_GetAdapterIdentifier(d3d, 0, 0, &id))) {
     printf("adapter: %s (driver %s)\n", id.Description, id.Driver);
+    driver_ok = check_driver_file(id.Driver);
+  }
 
   pp.Windowed = TRUE;
   pp.SwapEffect = D3DSWAPEFFECT_DISCARD;
@@ -188,7 +214,7 @@ main(void) {
   printf("display %ux%u, client area at (%ld,%ld)\n", mode.Width, mode.Height, origin.x, origin.y);
   if (!check(IDirect3DSurface9_LockRect(front, &locked, NULL, D3DLOCK_READONLY), "LockRect (front)"))
     goto out;
-  ok = check_pixels("front", &locked, origin.x, origin.y, cx, cy) && ok;
+  ok = check_pixels("front", &locked, origin.x, origin.y, cx, cy) && ok && driver_ok;
   IDirect3DSurface9_UnlockRect(front);
   result = ok ? 0 : 1;
   printf("%s\n", ok ? "PASS" : "FAIL");
