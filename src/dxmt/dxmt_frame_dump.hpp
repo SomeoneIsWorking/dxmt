@@ -1,5 +1,6 @@
 #pragma once
 #include "Metal.hpp"
+#include "dxmt_statistics.hpp"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -19,12 +20,20 @@ public:
   void collect(bool wait);
 
 private:
+  // CPU memory the GPU copies a frame into. It is kept for the next capture: the first CPU read
+  // of fresh memory the GPU wrote takes about a second under Rosetta.
+  struct Readback {
+    WMT::Reference<WMT::Buffer> buffer;
+    void *memory = nullptr;
+    uint64_t length = 0;
+  };
+
   struct Pending {
     WMT::Reference<WMT::CommandBuffer> cmdbuf;
-    WMT::Reference<WMT::Buffer> buffer;
-    void *memory;
+    Readback readback;
     uint32_t width, height, bytes_per_row, frame;
     WMTPixelFormat format;
+    clock::duration allocate;
   };
 
   void write(const Pending &pending);
@@ -33,6 +42,7 @@ private:
   uint32_t every_ = 60;
   uint32_t frame_ = 0;
   std::vector<Pending> pending_;
+  std::vector<Readback> spare_;
 };
 
 } // namespace dxmt

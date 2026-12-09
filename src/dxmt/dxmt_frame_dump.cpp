@@ -3,6 +3,7 @@
 #include "util_env.hpp"
 #include "util_string.hpp"
 #include "wsi_platform.hpp"
+#include <algorithm>
 #include <cmath>
 #include <windows.h>
 
@@ -90,6 +91,8 @@ FrameDump::FrameDump() {
 
 FrameDump::~FrameDump() {
   collect(true);
+  for (auto &readback : spare_)
+    wsi::aligned_free(readback.memory);
 }
 
 void
@@ -113,13 +116,21 @@ FrameDump::capture(WMT::Device device, WMT::CommandBuffer cmdbuf, WMT::Texture i
   pending.frame = n;
   pending.format = format;
   uint64_t length = uint64_t(pending.bytes_per_row) * pending.height;
-  pending.memory = wsi::aligned_malloc(length, DXMT_PAGE_SIZE);
-
-  WMTBufferInfo info = {};
-  info.length = length;
-  info.options = WMTResourceStorageModeShared;
-  info.memory.set(pending.memory);
-  pending.buffer = device.newBuffer(info);
+  auto t0 = clock::now();
+  auto spare = std::find_if(spare_.begin(), spare_.end(), [&](auto &readback) { return readback.length == length; });
+  if (spare != spare_.end()) {
+    pending.readback = std::move(*spare);
+    spare_.erase(spare);
+  } else {
+    pending.readback.memory = wsi::aligned_malloc(length, DXMT_PAGE_SIZE);
+    pending.readback.length = length;
+    WMTBufferInfo info = {};
+    info.length = length;
+    info.options = WMTResourceStorageModeShared;
+    info.memory.set(pending.readback.memory);
+    pending.readback.buffer = device.newBuffer(info);
+  }
+  pending.allocate = clock::now() - t0;
 
   auto encoder = cmdbuf.blitCommandEncoder();
   wmtcmd_blit_copy_from_texture_to_buffer cmd = {};
@@ -127,7 +138,7 @@ FrameDump::capture(WMT::Device device, WMT::CommandBuffer cmdbuf, WMT::Texture i
   cmd.next.set(nullptr);
   cmd.src = image.handle;
   cmd.size = {pending.width, pending.height, 1};
-  cmd.dst = pending.buffer.handle;
+  cmd.dst = pending.readback.buffer.handle;
   cmd.bytes_per_row = pending.bytes_per_row;
   cmd.bytes_per_image = uint32_t(length);
   encoder.encodeCommands((const wmtcmd_blit_nop *)&cmd);
@@ -151,19 +162,19 @@ FrameDump::collect(bool wait) {
       write(*it);
     else
       Logger::info(str::format("dxmt frame-dump: frame ", it->frame, ", command buffer failed"));
-    it->buffer = {};
-    wsi::aligned_free(it->memory);
+    spare_.push_back(std::move(it->readback));
     it = pending_.erase(it);
   }
 }
 
 void
 FrameDump::write(const Pending &pending) {
+  auto t0 = clock::now();
   std::string path = str::format(folder_, "/frame-", GetCurrentProcessId(), "-", pending.frame, ".ppm");
   uint64_t pixels = uint64_t(pending.width) * pending.height, lit = 0, sum[3] = {};
   uint32_t bpp = pending.bytes_per_row / pending.width;
   std::vector<uint8_t> rgb(pixels * 3);
-  auto src = static_cast<const uint8_t *>(pending.memory);
+  auto src = static_cast<const uint8_t *>(pending.readback.memory);
   for (uint32_t y = 0; y < pending.height; y++) {
     for (uint32_t x = 0; x < pending.width; x++) {
       uint8_t *out = &rgb[(uint64_t(y) * pending.width + x) * 3];
@@ -176,6 +187,7 @@ FrameDump::write(const Pending &pending) {
     }
   }
 
+  auto t1 = clock::now();
   HANDLE file = CreateFileW(dosPath(path).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
   if (file == INVALID_HANDLE_VALUE) {
     Logger::info(str::format("dxmt frame-dump: can't create ", path, ", error ", GetLastError()));
@@ -186,9 +198,12 @@ FrameDump::write(const Pending &pending) {
   WriteFile(file, header.data(), header.size(), &written, nullptr);
   WriteFile(file, rgb.data(), rgb.size(), &written, nullptr);
   CloseHandle(file);
+  auto t2 = clock::now();
+  auto ms = [](clock::duration d) { return std::chrono::duration_cast<std::chrono::microseconds>(d).count() / 1000.0; };
   Logger::info(str::format(
       "dxmt frame-dump: ", path, " ", pending.width, "x", pending.height, ", ", (lit * 1000 / pixels) / 10.0,
-      "% not black, mean ", sum[0] / pixels, ",", sum[1] / pixels, ",", sum[2] / pixels
+      "% not black, mean ", sum[0] / pixels, ",", sum[1] / pixels, ",", sum[2] / pixels, "; ms allocating ",
+      ms(pending.allocate), ", converting ", ms(t1 - t0), ", writing ", ms(t2 - t1)
   ));
 }
 
