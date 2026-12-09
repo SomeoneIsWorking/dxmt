@@ -18,6 +18,61 @@ RectInside(const RECT &r, uint32_t width, uint32_t height) {
 
 } // namespace
 
+HRESULT
+MTLD3D9Device::copyRect(MTLD3D9Surface *src, const RECT &rect, MTLD3D9Surface *dst, POINT at) {
+  uint32_t w = rect.right - rect.left, h = rect.bottom - rect.top;
+  if (src->texture() && dst->texture()) {
+    stream_->endPass();
+    stream_->emit([src_texture = src->texture(), dst_texture = dst->texture(), src_level = src->image()->level(src->subresource()),
+                   src_slice = src->image()->face(src->subresource()), dst_level = dst->image()->level(dst->subresource()),
+                   dst_slice = dst->image()->face(dst->subresource()), rect, at, w, h](ArgumentEncodingContext &ctx) {
+      ctx.startBlitPass();
+      auto from = ctx.access(src_texture, src_level, src_slice, ResourceAccess::Read);
+      auto to = ctx.access(dst_texture, dst_level, dst_slice, ResourceAccess::Write);
+      auto &cmd = ctx.encodeBlitCommand<wmtcmd_blit_copy_from_texture_to_texture>();
+      cmd.type = WMTBlitCommandCopyFromTextureToTexture;
+      cmd.src = from;
+      cmd.src_slice = src_slice;
+      cmd.src_level = src_level;
+      cmd.src_origin = {uint64_t(rect.left), uint64_t(rect.top), 0};
+      cmd.src_size = {w, h, 1};
+      cmd.dst = to;
+      cmd.dst_slice = dst_slice;
+      cmd.dst_level = dst_level;
+      cmd.dst_origin = {uint64_t(at.x), uint64_t(at.y), 0};
+      ctx.endPass();
+    });
+    dst->image()->gpuWrote(dst->subresource());
+    return D3D_OK;
+  }
+
+  uint8_t *src_data;
+  uint32_t src_pitch;
+  HRESULT hr = src->image()->cpuData(src->subresource(), src_data, src_pitch);
+  if (FAILED(hr))
+    return hr;
+  auto &format = src->image()->format();
+  src_data += size_t(D3D9RowCount(format, rect.top)) * src_pitch + D3D9RowBytes(format, rect.left);
+  if (dst->texture()) {
+    RECT dst_rect = {at.x, at.y, LONG(at.x + w), LONG(at.y + h)};
+    dst->image()->uploadRows(dst->subresource(), dst_rect, src_data, src_pitch);
+    dst->image()->gpuWrote(dst->subresource());
+    return D3D_OK;
+  }
+
+  uint8_t *dst_data;
+  uint32_t dst_pitch;
+  hr = dst->image()->cpuData(dst->subresource(), dst_data, dst_pitch);
+  if (FAILED(hr))
+    return hr;
+  dst_data += size_t(D3D9RowCount(format, at.y)) * dst_pitch + D3D9RowBytes(format, at.x);
+  uint32_t row_bytes = D3D9RowBytes(format, w);
+  uint32_t rows = D3D9RowCount(format, h);
+  for (uint32_t y = 0; y < rows; y++)
+    std::memcpy(dst_data + size_t(y) * dst_pitch, src_data + size_t(y) * src_pitch, row_bytes);
+  return D3D_OK;
+}
+
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::UpdateSurface(
     IDirect3DSurface9 *pSourceSurface, const RECT *pSourceRect, IDirect3DSurface9 *pDestinationSurface,
@@ -34,17 +89,7 @@ MTLD3D9Device::UpdateSurface(
   RECT dst_rect = {at.x, at.y, at.x + (src_rect.right - src_rect.left), at.y + (src_rect.bottom - src_rect.top)};
   if (!RectInside(src_rect, src->width(), src->height()) || !RectInside(dst_rect, dst->width(), dst->height()))
     return D3DERR_INVALIDCALL;
-
-  uint8_t *data;
-  uint32_t pitch;
-  HRESULT hr = src->image()->cpuData(src->subresource(), data, pitch);
-  if (FAILED(hr))
-    return hr;
-  auto &format = src->image()->format();
-  size_t offset = size_t(D3D9RowCount(format, src_rect.top)) * pitch + D3D9RowBytes(format, src_rect.left);
-  dst->image()->uploadRows(dst->subresource(), dst_rect, data + offset, pitch);
-  dst->image()->gpuWrote(dst->subresource());
-  return D3D_OK;
+  return copyRect(src, src_rect, dst, at);
 }
 
 HRESULT STDMETHODCALLTYPE
@@ -94,19 +139,7 @@ MTLD3D9Device::GetRenderTargetData(IDirect3DSurface9 *pRenderTarget, IDirect3DSu
       src->image()->desc().format != dst->image()->desc().format)
     return D3DERR_INVALIDCALL;
 
-  uint8_t *src_data, *dst_data;
-  uint32_t src_pitch, dst_pitch;
-  HRESULT hr = src->image()->cpuData(src->subresource(), src_data, src_pitch);
-  if (FAILED(hr))
-    return hr;
-  hr = dst->image()->cpuData(dst->subresource(), dst_data, dst_pitch);
-  if (FAILED(hr))
-    return hr;
-  uint32_t row_bytes = D3D9RowBytes(src->image()->format(), src->width());
-  uint32_t rows = D3D9RowCount(src->image()->format(), src->height());
-  for (uint32_t y = 0; y < rows; y++)
-    std::memcpy(dst_data + size_t(y) * dst_pitch, src_data + size_t(y) * src_pitch, row_bytes);
-  return D3D_OK;
+  return copyRect(src, src->image()->bounds(src->subresource()), dst, {0, 0});
 }
 
 HRESULT STDMETHODCALLTYPE
@@ -136,33 +169,11 @@ MTLD3D9Device::StretchRect(
 
   uint32_t w = src_rect.right - src_rect.left, h = src_rect.bottom - src_rect.top;
   bool same_size = LONG(w) == dst_rect.right - dst_rect.left && LONG(h) == dst_rect.bottom - dst_rect.top;
-  if (same_size && src->texture()->pixelFormat() == dst->texture()->pixelFormat()) {
-    stream_->endPass();
-    stream_->emit([src_texture = src->texture(), dst_texture = dst->texture(), src_level = src->image()->level(src->subresource()),
-                   src_slice = src->image()->face(src->subresource()), dst_level = dst->image()->level(dst->subresource()),
-                   dst_slice = dst->image()->face(dst->subresource()), src_rect, dst_rect, w,
-                   h](ArgumentEncodingContext &ctx) {
-      ctx.startBlitPass();
-      auto from = ctx.access(src_texture, src_level, src_slice, ResourceAccess::Read);
-      auto to = ctx.access(dst_texture, dst_level, dst_slice, ResourceAccess::Write);
-      auto &cmd = ctx.encodeBlitCommand<wmtcmd_blit_copy_from_texture_to_texture>();
-      cmd.type = WMTBlitCommandCopyFromTextureToTexture;
-      cmd.src = from;
-      cmd.src_slice = src_slice;
-      cmd.src_level = src_level;
-      cmd.src_origin = {uint64_t(src_rect.left), uint64_t(src_rect.top), 0};
-      cmd.src_size = {w, h, 1};
-      cmd.dst = to;
-      cmd.dst_slice = dst_slice;
-      cmd.dst_level = dst_level;
-      cmd.dst_origin = {uint64_t(dst_rect.left), uint64_t(dst_rect.top), 0};
-      ctx.endPass();
-    });
-  } else {
-    HRESULT hr = renderer_->blit(src, src_rect, dst, dst_rect, Filter == D3DTEXF_LINEAR);
-    if (FAILED(hr))
-      return hr;
-  }
+  if (same_size && src->texture()->pixelFormat() == dst->texture()->pixelFormat())
+    return copyRect(src, src_rect, dst, {dst_rect.left, dst_rect.top});
+  HRESULT hr = renderer_->blit(src, src_rect, dst, dst_rect, Filter == D3DTEXF_LINEAR);
+  if (FAILED(hr))
+    return hr;
   dst->image()->gpuWrote(dst->subresource());
   return D3D_OK;
 }

@@ -321,6 +321,10 @@ private:
 
   HRESULT draw(const D3D9DrawCall &call);
 
+  // Copies a rectangle at `at` into a surface of the same format, on the GPU or the CPU copies,
+  // whichever holds each side's pixels. The rectangles are already checked.
+  HRESULT copyRect(MTLD3D9Surface *src, const RECT &rect, MTLD3D9Surface *dst, POINT at);
+
   // Shader constants: copies `count` registers of `width` values from `data` into the
   // `Registers` of `dst` from `start`, marking them in `mask` while a state block records.
   template <typename T, size_t Registers>
