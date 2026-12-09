@@ -55,27 +55,61 @@ D3D9Trace::Span::end(D3D9Trace &trace, const char *owner, const char *span) {
 }
 
 void
-D3D9Trace::count(const Key &key, clock::duration time) {
-  std::lock_guard lock(mutex_);
+D3D9Trace::countLocked(const Key &key, clock::duration time) {
   auto &total = totals_[key];
   total.calls++;
   total.time += time;
+}
+
+void
+D3D9Trace::count(const Key &key, clock::duration time) {
+  std::lock_guard lock(mutex_);
+  countLocked(key, time);
   flushIfDue(clock::now());
 }
 
 void
-D3D9Trace::present(const FrameStatistics &frame, const FrameStatistics *finished) {
+D3D9Trace::waitedChunk(const char *reason, const ChunkStages &stages) {
+  std::lock_guard lock(mutex_);
+  countLocked({reason, "chunk queued for encoding", 0, true}, stages.queued);
+  countLocked({reason, "chunk encoding", 0, true}, stages.encode);
+  countLocked({reason, "chunk encoding: waiting for a drawable", 0, true}, stages.drawable);
+  countLocked({reason, "chunk committed until complete", 0, true}, stages.completion);
+  countLocked({reason, "chunk on the GPU", 0, true}, stages.gpu);
+  countLocked({reason, "chunk status checks", 0, true}, stages.checks);
+  countLocked({reason, "chunk reset", 0, true}, stages.reset);
+  flushIfDue(clock::now());
+}
+
+static std::string
+StagesText(const ChunkStages &stages, double per) {
+  auto ms = [&](clock::duration time) { return Fixed(Milliseconds(time) / per); };
+  return "queued " + ms(stages.queued) + ", encoding " + ms(stages.encode) + " (waiting for a drawable " +
+         ms(stages.drawable) + "), committed until complete " + ms(stages.completion) + " (GPU " + ms(stages.gpu) +
+         "), status checks " + ms(stages.checks) + ", reset " + ms(stages.reset) + " ms";
+}
+
+void
+D3D9Trace::logChunkStages(double window_ms) {
+  auto totals = queue_.TakeStageTotals();
+  if (!totals.chunks)
+    return;
+  TRACE(
+      "d3d9: ", totals.chunks, " command chunks finished; encode thread busy ",
+      Fixed(100.0 * Milliseconds(totals.sum.encode) / window_ms), "%, GPU busy ",
+      Fixed(100.0 * Milliseconds(totals.sum.gpu) / window_ms), "%"
+  );
+  TRACE("d3d9:   chunk average: ", StagesText(totals.sum, totals.chunks));
+  TRACE("d3d9:   stage maximum: ", StagesText(totals.max, 1.0));
+  TRACE("d3d9:   slowest chunk: ", StagesText(totals.slowest, 1.0));
+}
+
+void
+D3D9Trace::present() {
   if (!on())
     return;
   std::lock_guard lock(mutex_);
   presents_++;
-  command_buffers_ += frame.command_buffer_count;
-  syncs_ += frame.sync_count;
-  sync_time_ += frame.sync_interval;
-  commit_wait_ += frame.commit_interval;
-  latency_wait_ += frame.present_latency_interval;
-  if (finished)
-    drawable_wait_ += finished->drawable_blocking_interval;
   flushIfDue(clock::now());
 }
 
@@ -93,13 +127,10 @@ D3D9Trace::flushIfDue(clock::time_point now) {
   }
   TRACE(
       "d3d9: ", presents_, " presents in ", Fixed(Milliseconds(window)), " ms; ",
-      presents_ ? "per present: " : "in all: ", Fixed(Milliseconds(in_d3d9) / per), " ms in d3d9, ",
-      Fixed(command_buffers_ / per), " command buffers, ", Fixed(syncs_ / per), " GPU waits taking ",
-      Fixed(Milliseconds(sync_time_) / per), " ms, ", Fixed(Milliseconds(commit_wait_) / per),
-      " ms waiting for a command buffer, ", Fixed(Milliseconds(latency_wait_) / per),
-      " ms waiting on frame latency; the encode thread waited ", Fixed(Milliseconds(drawable_wait_) / per),
-      " ms for a drawable; images hold ", Fixed(cpu_copy_bytes_.load() / 1048576.0), " MB of CPU copies"
+      presents_ ? "per present: " : "in all: ", Fixed(Milliseconds(in_d3d9) / per), " ms in d3d9; images hold ",
+      Fixed(cpu_copy_bytes_.load() / 1048576.0), " MB of CPU copies"
   );
+  logChunkStages(Milliseconds(window));
   std::vector<std::pair<Key, Total>> sorted(totals_.begin(), totals_.end());
   std::sort(sorted.begin(), sorted.end(), [](auto &a, auto &b) { return a.second.time > b.second.time; });
   for (auto &[key, total] : sorted) {
@@ -114,12 +145,6 @@ D3D9Trace::flushIfDue(clock::time_point now) {
   totals_.clear();
   window_start_ = now;
   presents_ = 0;
-  command_buffers_ = 0;
-  syncs_ = 0;
-  sync_time_ = {};
-  commit_wait_ = {};
-  latency_wait_ = {};
-  drawable_wait_ = {};
 }
 
 } // namespace dxmt

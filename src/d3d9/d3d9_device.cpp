@@ -18,8 +18,9 @@ MTLD3D9Device::MTLD3D9Device(
     focus_window_(focus_window),
     behavior_flags_(behavior_flags),
     extended_(extended),
-    d3d8_(parent->d3d8()) {
-  dxmt_device_ = CreateDXMTDevice({.device = parent->device()});
+    d3d8_(parent->d3d8()),
+    dxmt_device_(CreateDXMTDevice({.device = parent->device()})),
+    trace_(dxmt_device_->queue()) {
   stream_ = std::make_unique<D3D9CommandStream>(dxmt_device_->device(), dxmt_device_->queue(), trace_);
   renderer_ = std::make_unique<D3D9Renderer>(this);
   palettes_.resize(1);

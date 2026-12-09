@@ -37,6 +37,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <optional>
 #include <span>
 
 namespace dxmt {
@@ -92,6 +93,41 @@ constexpr uint32_t kCommandChunkCount = 32;
 
 class CommandQueue;
 
+// Where one command chunk's time went, from the app committing it to the CPU seeing it finished.
+// The stages follow one another except `gpu`, which Metal times inside `completion`.
+struct ChunkStages {
+  // committed until the encode thread starts it (it encodes chunks in order)
+  clock::duration queued{};
+  // the encode thread turning it into Metal commands and committing them
+  clock::duration encode{};
+  // the part of `encode` spent waiting for the layer's next drawable
+  clock::duration drawable{};
+  // Metal commit until the finish thread sees the command buffer complete
+  clock::duration completion{};
+  // the GPU running it, by Metal's own start and end times
+  clock::duration gpu{};
+  // the finish thread checking the command buffer's status, error and logs
+  clock::duration checks{};
+  // the finish thread releasing the chunk's commands and references before signalling it
+  clock::duration reset{};
+
+  clock::duration
+  total() const {
+    return queued + encode + completion + checks + reset;
+  }
+};
+
+// Chunks finished since the last take: how many, and each stage's sum and maximum.
+struct ChunkStageTotals {
+  uint32_t chunks = 0;
+  ChunkStages sum;
+  ChunkStages max;
+  // the slowest chunk by its total
+  ChunkStages slowest;
+
+  void add(const ChunkStages &stages);
+};
+
 class CommandChunk {
 public:
   CommandChunk(const CommandChunk &) = delete; // delete copy constructor
@@ -130,6 +166,17 @@ public:
   uint64_t resource_initializer_event_id;
 
 private:
+  // When the chunk entered each stage; kept only while the queue traces stages.
+  struct Timeline {
+    clock::time_point committed;
+    clock::time_point encode_start;
+    clock::time_point encode_end;
+    clock::duration drawable_wait;
+  } timeline_;
+  // The stages of the last chunk finished in this slot and its sequence id; reset leaves them.
+  ChunkStages finished_stages_;
+  uint64_t finished_seq_ = 0;
+
   CommandQueue *queue;
   WMT::Reference<WMT::CommandBuffer> attached_cmdbuf;
   
@@ -166,6 +213,11 @@ private:
   CpuFence cpu_coherent;
   CpuFence frame_latency_fence_;
   std::atomic_bool stopped;
+
+  // With DXMT_LOG_LEVEL=trace each chunk's stages are timed and summed for the front end's trace.
+  const bool trace_stages_;
+  dxmt::mutex stage_mutex_;
+  ChunkStageTotals stage_totals_;
 
   std::array<CommandChunk, kCommandChunkCount> chunks;
   uint64_t encoder_seq = 1;
@@ -280,6 +332,18 @@ public:
   WaitCPUFence(uint64_t seq) {
     cpu_coherent.wait(seq);
   };
+
+  bool
+  TracesStages() const {
+    return trace_stages_;
+  }
+
+  // The stages of chunk `seq` once it is finished, while its slot holds it (the next
+  // kCommandChunkCount commits); nothing when stages aren't traced.
+  std::optional<ChunkStages> FinishedStages(uint64_t seq);
+
+  // The chunks finished since the last call, and clears them.
+  ChunkStageTotals TakeStageTotals();
 
   std::tuple<WMT::Buffer, uint64_t>
   AllocateStagingBuffer(size_t size, size_t alignment) {

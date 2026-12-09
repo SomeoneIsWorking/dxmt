@@ -66,6 +66,7 @@ D3D9CommandStream::stage(const void *data, size_t size, size_t alignment) {
 void
 D3D9CommandStream::commit() {
   endPass();
+  D3D9Trace::Step step(trace_, "command stream", "commit");
   queue_.CommitCurrentChunk();
 }
 
@@ -73,16 +74,18 @@ void
 D3D9CommandStream::waitFor(uint64_t seq, const char *reason) {
   if (seq <= queue_.CoherentSeqId())
     return;
-  if (seq >= queue_.CurrentSeqId()) {
-    D3D9Trace::Step step(trace_, "command stream", "commit");
+  if (seq >= queue_.CurrentSeqId())
     commit();
+  {
+    D3D9Trace::Step step(trace_, "GPU wait", reason);
+    auto start = clock::now();
+    queue_.WaitCPUFence(seq);
+    auto &statistics = queue_.CurrentFrameStatistics();
+    statistics.sync_count++;
+    statistics.sync_interval += clock::now() - start;
   }
-  D3D9Trace::Step step(trace_, "GPU wait", reason);
-  auto start = clock::now();
-  queue_.WaitCPUFence(seq);
-  auto &statistics = queue_.CurrentFrameStatistics();
-  statistics.sync_count++;
-  statistics.sync_interval += clock::now() - start;
+  if (auto stages = queue_.FinishedStages(seq))
+    trace_.waitedChunk(reason, *stages);
 }
 
 void

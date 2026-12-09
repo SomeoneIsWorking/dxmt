@@ -4,6 +4,7 @@
 #include "d3d9_ff_shader.hpp"
 #include "d3d9_shader.hpp"
 #include "d3d9_shader_msl.hpp"
+#include "d3d9_trace.hpp"
 #include <unordered_map>
 
 namespace dxmt {
@@ -33,7 +34,7 @@ static_assert(std::has_unique_object_representations_v<D3D9OutputKey>);
 // Builds and keeps the render pipelines and depth-stencil states the device draws with.
 class D3D9PipelineCache {
 public:
-  explicit D3D9PipelineCache(WMT::Device device) : device_(device) {}
+  D3D9PipelineCache(WMT::Device device, D3D9Trace &trace) : device_(device), trace_(trace) {}
 
   // The fixed-function pipeline for a key, or null if it doesn't compile.
   WMT::RenderPipelineState fixedFunction(const D3D9FFKey &ff, const D3D9OutputKey &output);
@@ -134,7 +135,11 @@ private:
       WMT::Function vertex, WMT::Function fragment, const D3D9OutputKey &output, const char *what
   );
 
+  // Compiles Metal source into a library, timed in the trace as a cache miss.
+  WMT::Reference<WMT::Library> newLibrary(std::string_view source, WMT::Reference<WMT::Error> &error);
+
   WMT::Device device_;
+  D3D9Trace &trace_;
   std::unordered_map<D3D9FFKey, Functions, D3D9FFKeyHash> functions_;
   std::unordered_map<PipelineKey, WMT::Reference<WMT::RenderPipelineState>, BytesHash<PipelineKey>> pipelines_;
   std::unordered_map<VSFunctionKey, WMT::Reference<WMT::Function>, BytesHash<VSFunctionKey>> vs_functions_;

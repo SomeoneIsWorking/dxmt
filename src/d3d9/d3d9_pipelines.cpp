@@ -59,6 +59,12 @@ ErrorText(WMT::Reference<WMT::Error> &error) {
 
 } // namespace
 
+WMT::Reference<WMT::Library>
+D3D9PipelineCache::newLibrary(std::string_view source, WMT::Reference<WMT::Error> &error) {
+  D3D9Trace::Step step(trace_, "pipeline cache", "compile shader library");
+  return device_.newLibraryWithSource(source, error);
+}
+
 const D3D9PipelineCache::Functions *
 D3D9PipelineCache::compile(const D3D9FFKey &key) {
   auto it = functions_.find(key);
@@ -67,7 +73,7 @@ D3D9PipelineCache::compile(const D3D9FFKey &key) {
 
   auto source = D3D9GenerateFFShader(key);
   WMT::Reference<WMT::Error> error;
-  auto library = device_.newLibraryWithSource(source, error);
+  auto library = newLibrary(source, error);
   Functions functions;
   if (library) {
     functions.vertex = library.newFunction("d3d9_ff_vs");
@@ -84,7 +90,7 @@ D3D9PipelineCache::compile(const D3D9FFKey &key) {
 WMT::Reference<WMT::Function>
 D3D9PipelineCache::compileFunction(const std::string &source, const char *name, const char *what) {
   WMT::Reference<WMT::Error> error;
-  auto library = device_.newLibraryWithSource(source.c_str(), error);
+  auto library = newLibrary(source, error);
   WMT::Reference<WMT::Function> function;
   if (library)
     function = library.newFunction(name);
@@ -177,6 +183,7 @@ D3D9PipelineCache::build(
   info.input_primitive_topology = WMTPrimitiveTopologyClassUnspecified;
 
   WMT::Reference<WMT::Error> error;
+  D3D9Trace::Step step(trace_, "pipeline cache", "build render pipeline");
   auto pso = device_.newRenderPipelineState(info, error);
   if (!pso) {
     ERR("d3d9: failed to create the ", what, " pipeline: ", ErrorText(error));
@@ -206,7 +213,7 @@ D3D9PipelineCache::clear(const D3D9OutputKey &output) {
     return it->second;
   if (!clear_functions_.vertex) {
     WMT::Reference<WMT::Error> error;
-    auto library = device_.newLibraryWithSource(kClearSource, error);
+    auto library = newLibrary(kClearSource, error);
     if (library) {
       clear_functions_.vertex = library.newFunction("d3d9_clear_vs");
       clear_functions_.fragment = library.newFunction("d3d9_clear_ps");
@@ -230,7 +237,7 @@ D3D9PipelineCache::blit(const D3D9OutputKey &output, bool linear) {
     return it->second;
   if (!blit_vertex_) {
     WMT::Reference<WMT::Error> error;
-    auto library = device_.newLibraryWithSource(kBlitSource, error);
+    auto library = newLibrary(kBlitSource, error);
     if (library) {
       blit_vertex_ = library.newFunction("d3d9_blit_vs");
       blit_fragment_[0] = library.newFunction("d3d9_blit_nearest_ps");
@@ -254,6 +261,7 @@ D3D9PipelineCache::depthStencil(const WMTDepthStencilInfo &info) {
   auto it = depth_stencil_.find(key);
   if (it != depth_stencil_.end())
     return it->second;
+  D3D9Trace::Step step(trace_, "pipeline cache", "build depth-stencil state");
   auto state = device_.newDepthStencilState(info);
   WMT::DepthStencilState result = state;
   depth_stencil_[key] = std::move(state);

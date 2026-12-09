@@ -213,7 +213,7 @@ struct IndexBinding {
 
 } // namespace
 
-D3D9Renderer::D3D9Renderer(MTLD3D9Device *device) : device_(device), pipelines_(device->mtlDevice()) {}
+D3D9Renderer::D3D9Renderer(MTLD3D9Device *device) : device_(device), pipelines_(device->mtlDevice(), device->trace()) {}
 
 bool
 D3D9Renderer::srgbWrite(const D3D9State *state, const D3D9DrawTargets &targets) const {

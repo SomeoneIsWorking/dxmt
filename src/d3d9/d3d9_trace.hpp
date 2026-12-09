@@ -1,6 +1,7 @@
 #pragma once
 
 #include "d3d9.h"
+#include "dxmt_command_queue.hpp"
 #include "dxmt_statistics.hpp"
 #include "log/log.hpp"
 #include <atomic>
@@ -20,11 +21,15 @@ namespace dxmt {
  * failure is always logged. With DXMT_LOG_LEVEL=trace the calls the app makes (not d3d9's calls
  * into itself) are counted and timed per method, locks per flag set; costly steps inside d3d9
  * (read-backs, GPU waits by their reason, allocations) and the app's time inside a lock are
- * timed by name. About once a second the totals per present are logged with the queue's frame
- * statistics (command buffers, GPU waits, drawable waits) and the memory held in CPU copies.
+ * timed by name. A GPU wait also counts the stages of the chunk it waited for under its reason.
+ * About once a second the totals per present are logged with the memory held in CPU copies and
+ * the stages of every command chunk finished in that second. Every wait is a step timed when it
+ * happens, so it counts in the second it ends in.
  */
 class D3D9Trace {
 public:
+  explicit D3D9Trace(CommandQueue &queue) : queue_(queue) {}
+
   static bool
   on() {
     return Logger::logLevel() <= LogLevel::Trace;
@@ -57,6 +62,9 @@ public:
     clock::time_point start_;
   };
 
+  // The stages of a chunk a GPU wait for `reason` waited for.
+  void waitedChunk(const char *reason, const ChunkStages &stages);
+
   // Bytes of CPU copies of images allocated (positive) or freed (negative); counted always.
   void
   cpuCopies(int64_t bytes) {
@@ -79,10 +87,8 @@ public:
     clock::time_point start_{};
   };
 
-  // Ends a frame: adds the statistics the app thread recorded for it and those the encode thread
-  // recorded for the newest finished frame (null before there is one), and logs the window's
-  // totals when they are due.
-  void present(const FrameStatistics &frame, const FrameStatistics *finished);
+  // Counts a present and logs the window's totals when they are due.
+  void present();
 
 private:
   struct Key {
@@ -104,21 +110,20 @@ private:
   };
 
   void count(const Key &key, clock::duration time);
+  // Counts a step without flushing; the mutex is held.
+  void countLocked(const Key &key, clock::duration time);
+  // Logs and clears the stages of the chunks finished in the window; the mutex is held.
+  void logChunkStages(double window_ms);
   // Logs and clears the window if a second has passed; the mutex is held.
   void flushIfDue(clock::time_point now);
 
   static thread_local uint32_t depth_;
 
+  CommandQueue &queue_;
   std::mutex mutex_;
   std::map<Key, Total> totals_;
   clock::time_point window_start_ = clock::now();
   uint32_t presents_ = 0;
-  uint32_t command_buffers_ = 0;
-  uint32_t syncs_ = 0;
-  clock::duration sync_time_{};
-  clock::duration commit_wait_{};
-  clock::duration latency_wait_{};
-  clock::duration drawable_wait_{};
   std::atomic<int64_t> cpu_copy_bytes_ = 0;
 };
 

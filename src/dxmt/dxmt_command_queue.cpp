@@ -22,7 +22,9 @@
 #include "dxmt_statistics.hpp"
 #include "util_env.hpp"
 #include "util_win32_compat.h"
+#include <algorithm>
 #include <atomic>
+#include <utility>
 
 #define ASYNC_ENCODING 1
 
@@ -34,6 +36,7 @@ CommandChunk::allocate_cpu_heap(size_t size, size_t alignment) {
 }
 
 CommandQueue::CommandQueue(WMT::Device device) :
+    trace_stages_(Logger::logLevel() <= LogLevel::Trace),
     encodeThread([this]() { this->EncodingThread(); }),
     finishThread([this]() { this->WaitForFinishThread(); }),
     device(device),
@@ -100,6 +103,8 @@ CommandQueue::CommitCurrentChunk() {
   chunk.resource_initializer_event_id = initializer.flushToWait();
   auto& statistics = CurrentFrameStatistics();
   statistics.command_buffer_count++;
+  if (trace_stages_)
+    chunk.timeline_.committed = clock::now();
 #if ASYNC_ENCODING
   ready_for_encode.fetch_add(1, std::memory_order_release);
   ready_for_encode.notify_one();
@@ -152,6 +157,12 @@ CommandQueue::CommitChunkInternal(CommandChunk &chunk, uint64_t seq) {
   }
   }
 
+  auto &drawable_wait = statistics.at(chunk.frame_).drawable_blocking_interval;
+  clock::duration drawable_wait_before{};
+  if (trace_stages_) {
+    chunk.timeline_.encode_start = clock::now();
+    drawable_wait_before = drawable_wait;
+  }
   auto cmdbuf = commandQueue.commandBuffer();
   chunk.attached_cmdbuf = cmdbuf;
   if (chunk.resource_initializer_event_id) {
@@ -159,6 +170,10 @@ CommandQueue::CommitChunkInternal(CommandChunk &chunk, uint64_t seq) {
   }
   chunk.encode(chunk.attached_cmdbuf, this->argument_encoding_ctx);
   cmdbuf.commit();
+  if (trace_stages_) {
+    chunk.timeline_.encode_end = clock::now();
+    chunk.timeline_.drawable_wait = drawable_wait - drawable_wait_before;
+  }
 
   ready_for_commit.fetch_add(1, std::memory_order_release);
   ready_for_commit.notify_one();
@@ -197,6 +212,18 @@ CommandQueue::WaitForFinishThread() {
     if (chunk.attached_cmdbuf.status() <= WMTCommandBufferStatusScheduled) {
       chunk.attached_cmdbuf.waitUntilCompleted();
     }
+    ChunkStages stages;
+    clock::time_point completed;
+    if (trace_stages_) {
+      completed = clock::now();
+      auto &timeline = chunk.timeline_;
+      stages.queued = timeline.encode_start - timeline.committed;
+      stages.encode = timeline.encode_end - timeline.encode_start;
+      stages.drawable = timeline.drawable_wait;
+      stages.completion = completed - timeline.encode_end;
+      auto gpu_start = chunk.attached_cmdbuf.gpuStartTime(), gpu_end = chunk.attached_cmdbuf.gpuEndTime();
+      stages.gpu = std::chrono::nanoseconds(gpu_end > gpu_start ? gpu_end - gpu_start : 0);
+    }
     if (chunk.attached_cmdbuf.status() == WMTCommandBufferStatusError) {
       ERR("Device error at frame ", chunk.frame_, ": ", chunk.attached_cmdbuf.error().description().getUTF8String());
     }
@@ -206,10 +233,22 @@ CommandQueue::WaitForFinishThread() {
       }
     }
 
+    clock::time_point reset_start;
+    if (trace_stages_) {
+      reset_start = clock::now();
+      stages.checks = reset_start - completed;
+    }
     if (chunk.signal_frame_latency_fence_ != ~0ull)
       frame_latency_fence_.signal(chunk.signal_frame_latency_fence_);
 
     chunk.reset();
+    if (trace_stages_) {
+      stages.reset = clock::now() - reset_start;
+      chunk.finished_stages_ = stages;
+      chunk.finished_seq_ = internal_seq;
+      std::lock_guard lock(stage_mutex_);
+      stage_totals_.add(stages);
+    }
     cpu_coherent.signal(internal_seq);
     chunk_ongoing.fetch_sub(1, std::memory_order_release);
     chunk_ongoing.notify_one();
@@ -222,6 +261,40 @@ CommandQueue::WaitForFinishThread() {
   }
   TRACE("finishing thread gracefully terminates");
   return 0;
+}
+
+void
+ChunkStageTotals::add(const ChunkStages &stages) {
+  chunks++;
+  auto both = [&](auto field) {
+    sum.*field += stages.*field;
+    max.*field = std::max(max.*field, stages.*field);
+  };
+  both(&ChunkStages::queued);
+  both(&ChunkStages::encode);
+  both(&ChunkStages::drawable);
+  both(&ChunkStages::completion);
+  both(&ChunkStages::gpu);
+  both(&ChunkStages::checks);
+  both(&ChunkStages::reset);
+  if (stages.total() > slowest.total())
+    slowest = stages;
+}
+
+std::optional<ChunkStages>
+CommandQueue::FinishedStages(uint64_t seq) {
+  if (!trace_stages_ || seq > cpu_coherent.signaledValue())
+    return std::nullopt;
+  auto &chunk = chunks[seq % kCommandChunkCount];
+  if (chunk.finished_seq_ != seq)
+    return std::nullopt;
+  return chunk.finished_stages_;
+}
+
+ChunkStageTotals
+CommandQueue::TakeStageTotals() {
+  std::lock_guard lock(stage_mutex_);
+  return std::exchange(stage_totals_, {});
 }
 
 void CommandQueue::Retain(uint64_t seq, Allocation* allocation) {

@@ -115,13 +115,11 @@ MTLD3D9SwapChain::Present(
       ctx.present(backbuffer, presenter, 0, state.metadata);
     });
     stream.commit();
-    // The last frame-latency wait covered the frame max_latency + 1 before this one, so the encode
-  // thread is done with that frame's statistics.
-  uint64_t frame = queue.CurrentFrameSeq() - 1, finished_lag = queue.GetMaxLatency() + 1;
-  device_->trace().present(
-      queue.CurrentFrameStatistics(), frame > finished_lag ? &queue.statistics.at(frame - finished_lag) : nullptr
-  );
-    queue.PresentBoundary();
+    device_->trace().present();
+    {
+      D3D9Trace::Step step(device_->trace(), "present", "frame latency wait");
+      queue.PresentBoundary();
+    }
     present_count_++;
     return D3D_OK;
   });
