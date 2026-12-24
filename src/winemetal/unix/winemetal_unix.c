@@ -12,10 +12,27 @@
 #define WINEMETAL_API
 #include "../winemetal_thunks.h"
 #include "../airconv_thunks.h"
+#include "client_pointer.h"
 
 typedef int NTSTATUS;
 #define STATUS_SUCCESS 0
 #define STATUS_UNSUCCESSFUL 0xC0000001
+
+uintptr_t client_base;
+
+#ifndef DXMT_NATIVE
+extern void *NtCurrentTeb(void);
+
+/* Wine loads this library on one of its own threads. */
+__attribute__((constructor)) static void
+init_client_base(void) {
+  static const size_t wow_teb_offset_member = 0x180c;
+  char *teb = NtCurrentTeb();
+  int32_t wow_teb_offset = *(int32_t *)(teb + wow_teb_offset_member);
+  if (wow_teb_offset > 0)
+    client_base = (uintptr_t)(teb + wow_teb_offset) & ~(uintptr_t)0xffffffff;
+}
+#endif
 
 void
 execute_on_main(dispatch_block_t block) {
@@ -83,7 +100,7 @@ _MTLDevice_name(void *obj) {
 static NTSTATUS
 _NSString_getCString(void *obj) {
   struct unixcall_nsstring_getcstring *params = obj;
-  params->ret = (uint32_t)[(NSString *)params->str getCString:(char *)params->buffer_ptr
+  params->ret = (uint32_t)[(NSString *)params->str getCString:ClientPtr((void *)params->buffer_ptr)
                                                     maxLength:params->max_length
                                                      encoding:params->encoding];
   return STATUS_SUCCESS;
@@ -156,10 +173,10 @@ static NTSTATUS
 _MTLDevice_newBuffer(void *obj) {
   struct unixcall_mtldevice_newbuffer *params = obj;
   id<MTLDevice> device = (id<MTLDevice>)params->device;
-  struct WMTBufferInfo *info = params->info.ptr;
+  struct WMTBufferInfo *info = ClientPtr(params->info.ptr);
   id<MTLBuffer> buffer;
-  if (info->memory.ptr) {
-    buffer = [device newBufferWithBytesNoCopy:info->memory.ptr
+  if (ClientPtr(info->memory.ptr)) {
+    buffer = [device newBufferWithBytesNoCopy:ClientPtr(info->memory.ptr)
                                        length:info->length
                                       options:(enum MTLResourceOptions)info->options
                                   deallocator:NULL];
@@ -176,7 +193,7 @@ static NTSTATUS
 _MTLDevice_newSamplerState(void *obj) {
   struct unixcall_mtldevice_newsamplerstate *params = obj;
   id<MTLDevice> device = (id<MTLDevice>)params->device;
-  struct WMTSamplerInfo *info = params->info.ptr;
+  struct WMTSamplerInfo *info = ClientPtr(params->info.ptr);
 
   MTLSamplerDescriptor *sampler_desc = [[MTLSamplerDescriptor alloc] init];
   sampler_desc.borderColor = (MTLSamplerBorderColor)info->border_color;
@@ -205,7 +222,7 @@ static NTSTATUS
 _MTLDevice_newDepthStencilState(void *obj) {
   struct unixcall_mtldevice_newdepthstencilstate *params = obj;
   id<MTLDevice> device = (id<MTLDevice>)params->device;
-  const struct WMTDepthStencilInfo *info = params->info.ptr;
+  const struct WMTDepthStencilInfo *info = ClientPtr(params->info.ptr);
 
   MTLDepthStencilDescriptor *desc = [[MTLDepthStencilDescriptor alloc] init];
   desc.depthCompareFunction = (MTLCompareFunction)info->depth_compare_function;
@@ -271,7 +288,7 @@ static NTSTATUS
 _MTLDevice_newTexture(void *obj) {
   struct unixcall_mtldevice_newtexture *params = obj;
   id<MTLDevice> device = (id<MTLDevice>)params->device;
-  struct WMTTextureInfo *info = params->info.ptr;
+  struct WMTTextureInfo *info = ClientPtr(params->info.ptr);
   MTLTextureDescriptor *desc = [[MTLTextureDescriptor alloc] init];
   fill_texture_descriptor(desc, info);
 
@@ -288,7 +305,7 @@ static NTSTATUS
 _MTLBuffer_newTexture(void *obj) {
   struct unixcall_mtlbuffer_newtexture *params = obj;
   id<MTLBuffer> buffer = (id<MTLBuffer>)params->buffer;
-  struct WMTTextureInfo *info = params->info.ptr;
+  struct WMTTextureInfo *info = ClientPtr(params->info.ptr);
   MTLTextureDescriptor *desc = [[MTLTextureDescriptor alloc] init];
   fill_texture_descriptor(desc, info);
 
@@ -348,7 +365,7 @@ static NTSTATUS
 _MTLLibrary_newFunction(void *obj) {
   struct unixcall_generic_obj_uint64_obj_ret *params = obj;
   id<MTLLibrary> library = (id<MTLLibrary>)params->handle;
-  NSString *name = [[NSString alloc] initWithCString:(char *)params->arg encoding:NSUTF8StringEncoding];
+  NSString *name = [[NSString alloc] initWithCString:ClientPtr((void *)params->arg) encoding:NSUTF8StringEncoding];
   params->ret = (obj_handle_t)[library newFunctionWithName:name];
   [name release];
   return STATUS_SUCCESS;
@@ -372,7 +389,7 @@ static NTSTATUS
 _MTLDevice_newComputePipelineState(void *obj) {
   struct unixcall_mtldevice_newcomputepso *params = obj;
   id<MTLDevice> device = (id<MTLDevice>)params->device;
-  const struct WMTComputePipelineInfo *info = params->info.ptr;
+  const struct WMTComputePipelineInfo *info = ClientPtr(params->info.ptr);
   MTLComputePipelineDescriptor *descriptor = [[MTLComputePipelineDescriptor alloc] init];
   NSError *err = NULL;
   descriptor.computeFunction = (id<MTLFunction>)info->compute_function;
@@ -382,8 +399,8 @@ _MTLDevice_newComputePipelineState(void *obj) {
     if (info->immutable_buffers & (1 << i))
       descriptor.buffers[i].mutability = MTLMutabilityImmutable;
   }
-  if (info->num_binary_archives_for_lookup && info->binary_archives_for_lookup.ptr)
-    descriptor.binaryArchives = [NSArray arrayWithObjects:(id<MTLBinaryArchive> *)info->binary_archives_for_lookup.ptr
+  if (info->num_binary_archives_for_lookup && ClientPtr(info->binary_archives_for_lookup.ptr))
+    descriptor.binaryArchives = [NSArray arrayWithObjects:(id<MTLBinaryArchive> *)ClientPtr(info->binary_archives_for_lookup.ptr)
                                                     count:info->num_binary_archives_for_lookup];
   MTLPipelineOption options =
       info->fail_on_binary_archive_miss ? MTLPipelineOptionFailOnBinaryArchiveMiss : MTLPipelineOptionNone;
@@ -416,7 +433,7 @@ _MTLCommandBuffer_computeCommandEncoder(void *obj) {
 static NTSTATUS
 _MTLCommandBuffer_renderCommandEncoder(void *obj) {
   struct unixcall_generic_obj_uint64_obj_ret *params = obj;
-  struct WMTRenderPassInfo *info = (struct WMTRenderPassInfo *)params->arg;
+  struct WMTRenderPassInfo *info = ClientPtr((void *)params->arg);
   MTLRenderPassDescriptor *descriptor = [[MTLRenderPassDescriptor alloc] init];
   for (unsigned i = 0; i < 8; i++) {
     descriptor.colorAttachments[i].clearColor = MTLClearColorMake(
@@ -521,7 +538,7 @@ MTLMeshRenderPipelineDescriptor ()
 static NTSTATUS
 _MTLDevice_newRenderPipelineState(void *obj) {
   struct unixcall_mtldevice_newrenderpso *params = obj;
-  const struct WMTRenderPipelineInfo *info = params->info.ptr;
+  const struct WMTRenderPipelineInfo *info = ClientPtr(params->info.ptr);
   MTLRenderPipelineDescriptor *descriptor = [[MTLRenderPipelineDescriptor alloc] init];
 
   for (unsigned i = 0; i < 8; i++) {
@@ -564,8 +581,8 @@ _MTLDevice_newRenderPipelineState(void *obj) {
   descriptor.fragmentFunction = (id<MTLFunction>)info->fragment_function;
   descriptor.supportIndirectCommandBuffers = info->support_indirect_command_buffers;
 
-  if (info->num_binary_archives_for_lookup && info->binary_archives_for_lookup.ptr)
-    descriptor.binaryArchives = [NSArray arrayWithObjects:(id<MTLBinaryArchive> *)info->binary_archives_for_lookup.ptr
+  if (info->num_binary_archives_for_lookup && ClientPtr(info->binary_archives_for_lookup.ptr))
+    descriptor.binaryArchives = [NSArray arrayWithObjects:(id<MTLBinaryArchive> *)ClientPtr(info->binary_archives_for_lookup.ptr)
                                                     count:info->num_binary_archives_for_lookup];
   NSError *err = NULL;
   MTLPipelineOption options =
@@ -586,7 +603,7 @@ _MTLDevice_newRenderPipelineState(void *obj) {
 static NTSTATUS
 _MTLDevice_newMeshRenderPipelineState(void *obj) {
   struct unixcall_mtldevice_newmeshrenderpso *params = obj;
-  const struct WMTMeshRenderPipelineInfo *info = params->info.ptr;
+  const struct WMTMeshRenderPipelineInfo *info = ClientPtr(params->info.ptr);
   MTLMeshRenderPipelineDescriptor *descriptor = [[MTLMeshRenderPipelineDescriptor alloc] init];
 
   for (unsigned i = 0; i < 8; i++) {
@@ -634,8 +651,8 @@ _MTLDevice_newMeshRenderPipelineState(void *obj) {
   MTLPipelineOption options = MTLPipelineOptionNone;
 #if __MAC_OS_X_VERSION_MAX_ALLOWED >= 150000
   if (@available(macOS 15, *)) {
-    if (info->num_binary_archives_for_lookup && info->binary_archives_for_lookup.ptr)
-      descriptor.binaryArchives = [NSArray arrayWithObjects:(id<MTLBinaryArchive> *)info->binary_archives_for_lookup.ptr
+    if (info->num_binary_archives_for_lookup && ClientPtr(info->binary_archives_for_lookup.ptr))
+      descriptor.binaryArchives = [NSArray arrayWithObjects:(id<MTLBinaryArchive> *)ClientPtr(info->binary_archives_for_lookup.ptr)
                                                       count:info->num_binary_archives_for_lookup];
     options = info->fail_on_binary_archive_miss ? MTLPipelineOptionFailOnBinaryArchiveMiss : MTLPipelineOptionNone;
   }
@@ -662,7 +679,7 @@ _MTLDevice_newMeshRenderPipelineState(void *obj) {
 static NTSTATUS
 _MTLBlitCommandEncoder_encodeCommands(void *obj) {
   struct unixcall_generic_obj_cmd_noret *params = obj;
-  const struct wmtcmd_base *next = params->cmd_head.ptr;
+  const struct wmtcmd_base *next = ClientPtr(params->cmd_head.ptr);
   id<MTLBlitCommandEncoder> encoder = (id<MTLBlitCommandEncoder>)params->encoder;
   while (next) {
     switch ((enum WMTBlitCommandType)next->type) {
@@ -788,7 +805,7 @@ _MTLBlitCommandEncoder_encodeCommands(void *obj) {
     }
     }
 
-    next = next->next.ptr;
+    next = ClientPtr(next->next.ptr);
   }
   return STATUS_SUCCESS;
 }
@@ -796,7 +813,7 @@ _MTLBlitCommandEncoder_encodeCommands(void *obj) {
 static NTSTATUS
 _MTLComputeCommandEncoder_encodeCommands(void *obj) {
   struct unixcall_generic_obj_cmd_noret *params = obj;
-  const struct wmtcmd_base *next = params->cmd_head.ptr;
+  const struct wmtcmd_base *next = ClientPtr(params->cmd_head.ptr);
   id<MTLComputeCommandEncoder> encoder = (id<MTLComputeCommandEncoder>)params->encoder;
   MTLSize threadgroup_size = {0, 0, 0};
   while (next) {
@@ -848,7 +865,7 @@ _MTLComputeCommandEncoder_encodeCommands(void *obj) {
     }
     case WMTComputeCommandSetBytes: {
       struct wmtcmd_compute_setbytes *body = (struct wmtcmd_compute_setbytes *)next;
-      [encoder setBytes:body->bytes.ptr length:body->length atIndex:body->index];
+      [encoder setBytes:ClientPtr(body->bytes.ptr) length:body->length atIndex:body->index];
       break;
     }
     case WMTComputeCommandSetTexture: {
@@ -879,7 +896,7 @@ _MTLComputeCommandEncoder_encodeCommands(void *obj) {
     }
     }
 
-    next = next->next.ptr;
+    next = ClientPtr(next->next.ptr);
   }
   return STATUS_SUCCESS;
 }
@@ -887,7 +904,7 @@ _MTLComputeCommandEncoder_encodeCommands(void *obj) {
 static NTSTATUS
 _MTLRenderCommandEncoder_encodeCommands(void *obj) {
   struct unixcall_generic_obj_cmd_noret *params = obj;
-  const struct wmtcmd_base *next = params->cmd_head.ptr;
+  const struct wmtcmd_base *next = ClientPtr(params->cmd_head.ptr);
   id<MTLRenderCommandEncoder> encoder = (id<MTLRenderCommandEncoder>)params->encoder;
   while (next) {
     switch ((enum WMTRenderCommandType)next->type) {
@@ -945,7 +962,7 @@ _MTLRenderCommandEncoder_encodeCommands(void *obj) {
     }
     case WMTRenderCommandSetFragmentBytes: {
       struct wmtcmd_render_setbytes *body = (struct wmtcmd_render_setbytes *)next;
-      [encoder setFragmentBytes:body->bytes.ptr length:body->length atIndex:body->index];
+      [encoder setFragmentBytes:ClientPtr(body->bytes.ptr) length:body->length atIndex:body->index];
       break;
     }
     case WMTRenderCommandSetFragmentTexture: {
@@ -969,12 +986,12 @@ _MTLRenderCommandEncoder_encodeCommands(void *obj) {
     }
     case WMTRenderCommandSetViewports: {
       struct wmtcmd_render_setviewports *body = (struct wmtcmd_render_setviewports *)next;
-      [encoder setViewports:(const MTLViewport *)body->viewports.ptr count:body->viewport_count];
+      [encoder setViewports:(const MTLViewport *)ClientPtr(body->viewports.ptr) count:body->viewport_count];
       break;
     }
     case WMTRenderCommandSetScissorRects: {
       struct wmtcmd_render_setscissorrects *body = (struct wmtcmd_render_setscissorrects *)next;
-      [encoder setScissorRects:(const MTLScissorRect *)body->scissor_rects.ptr count:body->rect_count];
+      [encoder setScissorRects:(const MTLScissorRect *)ClientPtr(body->scissor_rects.ptr) count:body->rect_count];
       break;
     }
     case WMTRenderCommandSetPSO: {
@@ -1236,7 +1253,7 @@ _MTLRenderCommandEncoder_encodeCommands(void *obj) {
       break;
     }
     }
-    next = next->next.ptr;
+    next = ClientPtr(next->next.ptr);
   }
   return STATUS_SUCCESS;
 }
@@ -1292,7 +1309,7 @@ _MTLTexture_replaceRegion(void *obj) {
                                                  )
                                      mipmapLevel:params->level
                                            slice:params->slice
-                                       withBytes:params->data.ptr
+                                       withBytes:ClientPtr(params->data.ptr)
                                      bytesPerRow:params->bytes_per_row
                                    bytesPerImage:params->bytes_per_image];
   return STATUS_SUCCESS;
@@ -1359,10 +1376,10 @@ static NTSTATUS
 _MTLCaptureManager_startCapture(void *obj) {
   struct unixcall_mtlcapturemanager_startcapture *params = obj;
   MTLCaptureDescriptor *desc = [[MTLCaptureDescriptor alloc] init];
-  const struct WMTCaptureInfo *info = params->info.ptr;
+  const struct WMTCaptureInfo *info = ClientPtr(params->info.ptr);
   desc.destination = (MTLCaptureDestination)info->destination;
   desc.captureObject = (id)info->capture_object;
-  NSString *path_str = [[NSString alloc] initWithCString:info->output_url.ptr encoding:NSUTF8StringEncoding];
+  NSString *path_str = [[NSString alloc] initWithCString:ClientPtr(info->output_url.ptr) encoding:NSUTF8StringEncoding];
   NSURL *url = [[NSURL alloc] initFileURLWithPath:path_str];
   desc.outputURL = url;
   [(MTLCaptureManager *)params->capture_manager startCaptureWithDescriptor:desc error:nil];
@@ -1426,7 +1443,7 @@ static NTSTATUS
 _MTLDevice_newTemporalScaler(void *obj) {
   struct unixcall_mtldevice_newfxtemporalscaler *params = obj;
   MTLFXTemporalScalerDescriptor *desc = [[MTLFXTemporalScalerDescriptor alloc] init];
-  const struct WMTFXTemporalScalerInfo *info = params->info.ptr;
+  const struct WMTFXTemporalScalerInfo *info = ClientPtr(params->info.ptr);
   desc.colorTextureFormat = to_metal_pixel_format(info->color_format);
   desc.outputTextureFormat = to_metal_pixel_format(info->output_format);
   desc.depthTextureFormat = to_metal_pixel_format(info->depth_format);
@@ -1469,7 +1486,7 @@ static NTSTATUS
 _MTLDevice_newSpatialScaler(void *obj) {
   struct unixcall_mtldevice_newfxspatialscaler *params = obj;
   MTLFXSpatialScalerDescriptor *desc = [[MTLFXSpatialScalerDescriptor alloc] init];
-  const struct WMTFXSpatialScalerInfo *info = params->info.ptr;
+  const struct WMTFXSpatialScalerInfo *info = ClientPtr(params->info.ptr);
   desc.colorTextureFormat = to_metal_pixel_format(info->color_format);
   desc.outputTextureFormat = to_metal_pixel_format(info->output_format);
   desc.inputWidth = info->input_width;
@@ -1492,7 +1509,7 @@ _MTLCommandBuffer_encodeTemporalScale(void *obj) {
   scaler.motionTexture = (id<MTLTexture>)params->motion;
   scaler.exposureTexture = (id<MTLTexture>)params->exposure;
   scaler.fence = (id<MTLFence>)params->fence;
-  const struct WMTFXTemporalScalerProps *props = params->props.ptr;
+  const struct WMTFXTemporalScalerProps *props = ClientPtr(params->props.ptr);
   scaler.inputContentWidth = props->input_content_width;
   scaler.inputContentHeight = props->input_content_height;
   scaler.reset = props->reset;
@@ -1521,7 +1538,7 @@ _MTLCommandBuffer_encodeSpatialScale(void *obj) {
 static NTSTATUS
 _NSString_string(void *obj) {
   struct unixcall_nsstring_string *params = obj;
-  NSString *str = [NSString stringWithCString:params->buffer_ptr.ptr encoding:(NSStringEncoding)params->encoding];
+  NSString *str = [NSString stringWithCString:ClientPtr(params->buffer_ptr.ptr) encoding:(NSStringEncoding)params->encoding];
   params->ret = (obj_handle_t)str;
   return STATUS_SUCCESS;
 }
@@ -1529,7 +1546,7 @@ _NSString_string(void *obj) {
 static NTSTATUS
 _NSString_alloc_init(void *obj) {
   struct unixcall_nsstring_string *params = obj;
-  NSString *str = [[NSString alloc] initWithCString:params->buffer_ptr.ptr encoding:(NSStringEncoding)params->encoding];
+  NSString *str = [[NSString alloc] initWithCString:ClientPtr(params->buffer_ptr.ptr) encoding:(NSStringEncoding)params->encoding];
   params->ret = (obj_handle_t)str;
   return STATUS_SUCCESS;
 }
@@ -1629,7 +1646,7 @@ static NTSTATUS
 _MetalLayer_setProps(void *obj) {
   struct unixcall_generic_obj_constptr_noret *params = obj;
   CAMetalLayer *layer = (CAMetalLayer *)params->handle;
-  const struct WMTLayerProps *props = params->arg.ptr;
+  const struct WMTLayerProps *props = ClientPtr(params->arg.ptr);
   execute_on_main(^{
     layer.device = (id<MTLDevice>)props->device;
     layer.opaque = props->opaque;
@@ -1646,7 +1663,7 @@ static NTSTATUS
 _MetalLayer_getProps(void *obj) {
   struct unixcall_generic_obj_ptr_noret *params = obj;
   CAMetalLayer *layer = (CAMetalLayer *)params->handle;
-  struct WMTLayerProps *props = params->arg.ptr;
+  struct WMTLayerProps *props = ClientPtr(params->arg.ptr);
   props->device = (obj_handle_t)layer.device;
   props->opaque = layer.opaque;
   props->framebuffer_only = layer.framebufferOnly;
@@ -1873,7 +1890,7 @@ thunk_SM50GetArgumentsInfo(void *args) {
 
 static inline void *
 UInt32ToPtr(uint32_t v) {
-  return (void *)(uint64_t)v;
+  return ClientPtr((void *)(uint64_t)v);
 }
 
 #ifndef DXMT_NATIVE
@@ -2219,7 +2236,7 @@ _MTLLogContainer_enumerate(void *obj) {
   struct unixcall_enumerate *params = obj;
   uint64_t count = 0;
   uint64_t read = 0;
-  id *buffer = params->buffer.ptr;
+  id *buffer = ClientPtr(params->buffer.ptr);
   for (id _ in (id<MTLLogContainer>)params->enumerable) {
     if (count >= params->start) {
       if (count < params->start + params->buffer_size) {
@@ -2383,7 +2400,7 @@ static NTSTATUS
 _WMTGetDisplayDescription(void *obj) {
   struct unixcall_generic_obj_ptr_noret *params = obj;
   CGDirectDisplayID display_id = params->handle;
-  struct WMTDisplayDescription *desc_out = params->arg.ptr;
+  struct WMTDisplayDescription *desc_out = ClientPtr(params->arg.ptr);
   ColorSyncProfileRef profile = ColorSyncProfileCreateWithDisplayID(display_id);
   ColorSyncProfileRef fallback = NULL;
   if (!profile || !GetDisplayColorGamut(profile, desc_out)) {
@@ -2424,7 +2441,7 @@ static NTSTATUS
 _MetalLayer_getEDRValue(void *obj) {
   struct unixcall_generic_obj_ptr_noret *params = obj;
   CAMetalLayer *layer = (CAMetalLayer *)params->handle;
-  struct WMTEDRValue *value = params->arg.ptr;
+  struct WMTEDRValue *value = ClientPtr(params->arg.ptr);
   value->maximum_edr_color_component_value = 1.0;
   value->maximum_potential_edr_color_component_value = 1.0;
 
@@ -2451,12 +2468,12 @@ static NTSTATUS
 _MTLLibrary_newFunctionWithConstants(void *obj) {
   struct unixcall_mtllibrary_newfunction_with_constants *params = obj;
   id<MTLLibrary> library = (id<MTLLibrary>)params->library;
-  NSString *name = [[NSString alloc] initWithCString:(char *)params->name.ptr encoding:NSUTF8StringEncoding];
-  struct WMTFunctionConstant *constants = (struct WMTFunctionConstant *)params->constants.ptr;
+  NSString *name = [[NSString alloc] initWithCString:(char *)ClientPtr(params->name.ptr) encoding:NSUTF8StringEncoding];
+  struct WMTFunctionConstant *constants = (struct WMTFunctionConstant *)ClientPtr(params->constants.ptr);
   NSError *err = NULL;
   MTLFunctionConstantValues *values = [[MTLFunctionConstantValues alloc] init];
   for (uint64_t i = 0; i < params->num_constants; i++)
-    [values setConstantValue:constants[i].data.ptr type:(MTLDataType)constants[i].type atIndex:constants[i].index];
+    [values setConstantValue:ClientPtr(constants[i].data.ptr) type:(MTLDataType)constants[i].type atIndex:constants[i].index];
 
   params->ret = (obj_handle_t)[library newFunctionWithName:name constantValues:values error:&err];
   params->ret_error = (obj_handle_t)[err retain];
@@ -2469,7 +2486,7 @@ static NTSTATUS
 _WMTQueryDisplaySetting(void *obj) {
   struct unixcall_query_display_setting *params = obj;
   CGDirectDisplayID display_id = params->display_id;
-  struct WMTHDRMetadata *value = params->hdr_metadata.ptr;
+  struct WMTHDRMetadata *value = ClientPtr(params->hdr_metadata.ptr);
   params->ret = false;
   struct DisplaySetting *setting = &g_display_settings[display_id == CGMainDisplayID()];
   if (setting->version) {
@@ -2484,7 +2501,7 @@ static NTSTATUS
 _WMTUpdateDisplaySetting(void *obj) {
   struct unixcall_update_display_setting *params = obj;
   CGDirectDisplayID display_id = params->display_id;
-  const struct WMTHDRMetadata *value = params->hdr_metadata.ptr;
+  const struct WMTHDRMetadata *value = ClientPtr(params->hdr_metadata.ptr);
   struct DisplaySetting *setting = &g_display_settings[display_id == CGMainDisplayID()];
   if (value) {
     setting->hdr_metadata = *value;
@@ -2500,7 +2517,7 @@ static NTSTATUS
 _WMTQueryDisplaySettingForLayer(void *obj) {
   struct unixcall_query_display_setting_for_layer *params = obj;
   CAMetalLayer *layer = (CAMetalLayer *)params->layer;
-  struct WMTHDRMetadata *hdr_metadata_out = params->hdr_metadata.ptr;
+  struct WMTHDRMetadata *hdr_metadata_out = ClientPtr(params->hdr_metadata.ptr);
 
   @autoreleasepool {
   params->version = 0;
@@ -2660,7 +2677,7 @@ _MTLDevice_newEvent(void *obj) {
 static NTSTATUS
 _MTLBuffer_updateContents(void *obj) {
   struct unixcall_mtlbuffer_updatecontents *params = obj;
-  memcpy((void *)((char *)[(id<MTLBuffer>)params->buffer contents] + params->offset), params->data.ptr, params->length);
+  memcpy((void *)((char *)[(id<MTLBuffer>)params->buffer contents] + params->offset), ClientPtr(params->data.ptr), params->length);
   if ([(id<MTLBuffer>)params->buffer storageMode] == MTLStorageModeManaged)
     [(id<MTLBuffer>)params->buffer didModifyRange:NSMakeRange(params->offset, params->length)];
   return STATUS_SUCCESS;
@@ -2682,8 +2699,8 @@ _MTLDevice_newBinaryArchive(void *obj) {
   NSString *path_str = NULL;
   NSURL *url = NULL;
   MTLBinaryArchiveDescriptor *desc = [[MTLBinaryArchiveDescriptor alloc] init];
-  if (params->url.ptr != NULL) {
-    path_str = [[NSString alloc] initWithCString:params->url.ptr encoding:NSUTF8StringEncoding];
+  if (ClientPtr(params->url.ptr) != NULL) {
+    path_str = [[NSString alloc] initWithCString:ClientPtr(params->url.ptr) encoding:NSUTF8StringEncoding];
     url = [[NSURL alloc] initFileURLWithPath:path_str];
     desc.url = url;
   }
@@ -2701,7 +2718,7 @@ _MTLDevice_newBinaryArchive(void *obj) {
 static NTSTATUS
 _MTLBinaryArchive_serialize(void *obj) {
   struct unixcall_mtlbinaryarchive_serialize *params = obj;
-  NSString *path_str = [[NSString alloc] initWithCString:params->url.ptr encoding:NSUTF8StringEncoding];
+  NSString *path_str = [[NSString alloc] initWithCString:ClientPtr(params->url.ptr) encoding:NSUTF8StringEncoding];
   NSURL *url = [[NSURL alloc] initFileURLWithPath:path_str];
   NSError *err = NULL;
   [(id<MTLBinaryArchive>)params->archive serializeToURL:url error:&err];
@@ -2714,7 +2731,7 @@ _MTLBinaryArchive_serialize(void *obj) {
 static NTSTATUS
 _DispatchData_alloc_init(void *obj) {
   struct unixcall_generic_obj_uint64_obj_ret *params = obj;
-  params->ret = (obj_handle_t)dispatch_data_create((void *)params->handle, params->arg, NULL, NULL);
+  params->ret = (obj_handle_t)dispatch_data_create(ClientPtr((void *)params->handle), params->arg, NULL, NULL);
   return STATUS_SUCCESS;
 }
 
@@ -2729,7 +2746,7 @@ static NTSTATUS
 _MTLDevice_newSharedTexture(void *obj) {
   struct unixcall_mtldevice_newtexture *params = obj;
   id<MTLDevice> device = (id<MTLDevice>)params->device;
-  struct WMTTextureInfo *info = params->info.ptr;
+  struct WMTTextureInfo *info = ClientPtr(params->info.ptr);
 
   if (info->mach_port) {
     MTLSharedTextureHandle *handle = [[MTLSharedTextureHandle alloc] initWithMachPort:info->mach_port];
@@ -2867,8 +2884,8 @@ _MTLCounterSampleBuffer_resolveCounterRange(void *obj) {
   id<MTLCounterSampleBuffer> sample_buffer = (id<MTLCounterSampleBuffer>)params->sample_buffer;
 
   NSData *data = [sample_buffer resolveCounterRange:NSMakeRange(params->start, params->len)];
-  if (data && params->data_out.ptr) {
-    [data getBytes:params->data_out.ptr length:params->data_length];
+  if (data && ClientPtr(params->data_out.ptr)) {
+    [data getBytes:ClientPtr(params->data_out.ptr) length:params->data_length];
   }
   return STATUS_SUCCESS;
 }
@@ -2877,7 +2894,7 @@ static NTSTATUS
 _MTLCommandBuffer_blitCommandEncoderWithSampleBuffers(void *obj) {
   struct unixcall_mtlcommandbuffer_blitcommandencoderwithsamplebuffers *params = obj;
   id<MTLCommandBuffer> cmdbuf = (id<MTLCommandBuffer>)params->cmdbuf;
-  struct WMTSampleBufferAttachmentInfo *attachments = params->attachments.ptr;
+  struct WMTSampleBufferAttachmentInfo *attachments = ClientPtr(params->attachments.ptr);
 
   MTLBlitPassDescriptor *blit_desc = [[MTLBlitPassDescriptor alloc] init];
   for (uint64_t i = 0; i < params->num_attachments; i++) {
@@ -2921,7 +2938,7 @@ _MTLCommandBuffer_property(void *obj) {
 static NTSTATUS
 _MTLDevice_newTileRenderPipelineState(void *obj) {
   struct unixcall_mtldevice_newrenderpso *params = obj;
-  const struct WMTTileRenderPipelineInfo *info = params->info.ptr;
+  const struct WMTTileRenderPipelineInfo *info = ClientPtr(params->info.ptr);
   MTLTileRenderPipelineDescriptor *descriptor = [[MTLTileRenderPipelineDescriptor alloc] init];
 
   for (unsigned i = 0; i < 8; i++) {
@@ -2942,8 +2959,8 @@ _MTLDevice_newTileRenderPipelineState(void *obj) {
   MTLPipelineOption options = MTLPipelineOptionNone;
 #if __MAC_OS_X_VERSION_MAX_ALLOWED >= 150000
   if (@available(macOS 15, *)) {
-    if (info->num_binary_archives_for_lookup && info->binary_archives_for_lookup.ptr)
-      descriptor.binaryArchives = [NSArray arrayWithObjects:(id<MTLBinaryArchive> *)info->binary_archives_for_lookup.ptr
+    if (info->num_binary_archives_for_lookup && ClientPtr(info->binary_archives_for_lookup.ptr))
+      descriptor.binaryArchives = [NSArray arrayWithObjects:(id<MTLBinaryArchive> *)ClientPtr(info->binary_archives_for_lookup.ptr)
                                                       count:info->num_binary_archives_for_lookup];
     options = info->fail_on_binary_archive_miss ? MTLPipelineOptionFailOnBinaryArchiveMiss : MTLPipelineOptionNone;
   }
@@ -2983,7 +3000,7 @@ static NTSTATUS
 _MTLResidencySet_addAllocations(void *obj) {
   struct unixcall_mtlresidencyset_addallocations *params = obj;
   id<MTLResidencySet> set = (id<MTLResidencySet>)params->set;
-  [set addAllocations:(id<MTLAllocation> const *)params->allocations.ptr count:params->count];
+  [set addAllocations:(id<MTLAllocation> const *)ClientPtr(params->allocations.ptr) count:params->count];
   return STATUS_SUCCESS;
 }
 
@@ -2991,7 +3008,7 @@ static NTSTATUS
 _MTLResidencySet_removeAllocations(void *obj) {
   struct unixcall_mtlresidencyset_addallocations *params = obj;
   id<MTLResidencySet> set = (id<MTLResidencySet>)params->set;
-  [set removeAllocations:(id<MTLAllocation> const *)params->allocations.ptr count:params->count];
+  [set removeAllocations:(id<MTLAllocation> const *)ClientPtr(params->allocations.ptr) count:params->count];
   return STATUS_SUCCESS;
 }
 
@@ -3024,7 +3041,7 @@ static NTSTATUS
 _MTLDevice_newHeap(void *obj) {
   struct unixcall_mtldevice_newheap *params = obj;
   id<MTLDevice> device = (id<MTLDevice>)params->device;
-  struct WMTHeapInfo const *info = params->info.ptr;
+  struct WMTHeapInfo const *info = ClientPtr(params->info.ptr);
   MTLHeapDescriptor *desc = [[MTLHeapDescriptor alloc] init];
   desc.resourceOptions = (MTLResourceOptions)info->options;
   desc.sparsePageSize = (MTLSparsePageSize)info->sparse_page_size;
@@ -3052,7 +3069,7 @@ static NTSTATUS
 _MTLDevice_heapTextureSizeAndAlign(void *obj) {
   struct unixcall_mtldevice_heaptexturesizeandalign *params = obj;
   id<MTLDevice> device = (id<MTLDevice>)params->device;
-  struct WMTTextureInfo *info = params->info.ptr;
+  struct WMTTextureInfo *info = ClientPtr(params->info.ptr);
   MTLTextureDescriptor *desc = [[MTLTextureDescriptor alloc] init];
   fill_texture_descriptor(desc, info);
   MTLSizeAndAlign ret = [device heapTextureSizeAndAlignWithDescriptor:desc];
@@ -3066,7 +3083,7 @@ static NTSTATUS
 _MTLHeap_newBuffer(void *obj) {
   struct unixcall_mtlheap_newbuffer *params = obj;
   id<MTLHeap> heap = (id<MTLHeap>)params->heap;
-  struct WMTBufferInfo *info = params->info.ptr;
+  struct WMTBufferInfo *info = ClientPtr(params->info.ptr);
   id<MTLBuffer> buffer;
   if (~params->offset == 0)
     buffer = [heap newBufferWithLength:info->length options:(enum MTLResourceOptions)info->options];
@@ -3084,7 +3101,7 @@ static NTSTATUS
 _MTLHeap_newTexture(void *obj) {
   struct unixcall_mtlheap_newtexture *params = obj;
   id<MTLHeap> heap = (id<MTLHeap>)params->heap;
-  struct WMTTextureInfo *info = params->info.ptr;
+  struct WMTTextureInfo *info = ClientPtr(params->info.ptr);
   MTLTextureDescriptor *desc = [[MTLTextureDescriptor alloc] init];
   fill_texture_descriptor(desc, info);
 
@@ -3106,7 +3123,7 @@ _MTLDevice_newIndirectCommandBuffer(void *obj) {
   struct unixcall_mtldevice_newicb *params = obj;
   id<MTLDevice> device = (id<MTLDevice>)params->device;
 
-  struct WMTIndirectCommandBufferInfo *info = params->info.ptr;
+  struct WMTIndirectCommandBufferInfo *info = ClientPtr(params->info.ptr);
 
   MTLIndirectCommandBufferDescriptor *desc = [[MTLIndirectCommandBufferDescriptor alloc] init];
 
@@ -3150,7 +3167,7 @@ _MTLDevice_newLibraryWithSource(void *obj) {
   struct unixcall_mtldevice_newlibrarywithsource *params = obj;
   id<MTLDevice> device = (id<MTLDevice>)params->device;
   NSString *source =
-      [[NSString alloc] initWithBytes:params->source.ptr length:params->length encoding:NSASCIIStringEncoding];
+      [[NSString alloc] initWithBytes:ClientPtr(params->source.ptr) length:params->length encoding:NSASCIIStringEncoding];
   NSError *err = NULL;
   MTLCompileOptions * options = [[MTLCompileOptions alloc] init];
   options.languageVersion = MTLLanguageVersion3_1;
@@ -3164,7 +3181,7 @@ _MTLDevice_newLibraryWithSource(void *obj) {
 static NTSTATUS
 _MTLTexture_getBytes(void *obj) {
   struct unixcall_mtltexture_replaceregion *params = obj;
-  [(id<MTLTexture>)params->texture getBytes:params->data.ptr
+  [(id<MTLTexture>)params->texture getBytes:ClientPtr(params->data.ptr)
                                 bytesPerRow:params->bytes_per_row
                               bytesPerImage:params->bytes_per_image
                                  fromRegion:MTLRegionMake3D(

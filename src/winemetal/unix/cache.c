@@ -2,6 +2,7 @@
 #include "sqlite3.h"
 #define WINEMETAL_API
 #include "../winemetal_thunks.h"
+#include "client_pointer.h"
 
 @interface CacheReader : NSObject
 - (instancetype)initWithPath:(NSString *)path version:(uint64_t)version;
@@ -184,7 +185,7 @@ resolve_cache_dir(NSString *path, bool path_is_file) {
 int
 _CacheReader_alloc_init(void *obj) {
   struct unixcall_cache_alloc_init *params = obj;
-  NSString *path = [[NSString alloc] initWithCString:params->path.ptr encoding:NSUTF8StringEncoding];
+  NSString *path = [[NSString alloc] initWithCString:ClientPtr(params->path.ptr) encoding:NSUTF8StringEncoding];
   params->ret_cache = (obj_handle_t)[[CacheReader alloc] initWithPath:path version:params->version];
   [path release];
   return 0;
@@ -194,7 +195,7 @@ int
 _CacheReader_get(void *obj) {
   struct unixcall_cache_get *params = obj;
   NSData *key =
-      [[NSData alloc] initWithBytesNoCopy:(void *)params->key.ptr length:params->key_length freeWhenDone:false];
+      [[NSData alloc] initWithBytesNoCopy:(void *)ClientPtr(params->key.ptr) length:params->key_length freeWhenDone:false];
   CacheReader *reader = (CacheReader *)params->cache;
   params->ret_data = (obj_handle_t)[reader get:key];
   [key release];
@@ -204,7 +205,7 @@ _CacheReader_get(void *obj) {
 int
 _CacheWriter_alloc_init(void *obj) {
   struct unixcall_cache_alloc_init *params = obj;
-  NSString *path = [[NSString alloc] initWithCString:params->path.ptr encoding:NSUTF8StringEncoding];
+  NSString *path = [[NSString alloc] initWithCString:ClientPtr(params->path.ptr) encoding:NSUTF8StringEncoding];
   params->ret_cache = (obj_handle_t)[[CacheWriter alloc] initWithPath:path version:params->version];
   [path release];
   return 0;
@@ -214,7 +215,7 @@ int
 _CacheWriter_set(void *obj) {
   struct unixcall_cache_set *params = obj;
   NSData *key =
-      [[NSData alloc] initWithBytesNoCopy:(void *)params->key.ptr length:params->key_length freeWhenDone:false];
+      [[NSData alloc] initWithBytesNoCopy:(void *)ClientPtr(params->key.ptr) length:params->key_length freeWhenDone:false];
   CacheWriter *writer = (CacheWriter *)params->cache;
   [writer set:key value:(dispatch_data_t)params->value_data];
   [key release];
@@ -229,7 +230,7 @@ extern NSString* MTLGetShaderCachePath();
 int
 _WMTSetMetalShaderCachePath(void *obj) {
   struct unixcall_setmetalcachepath *params = obj;
-  NSString *path = [[NSString alloc] initWithCString:params->path.ptr encoding:NSUTF8StringEncoding];
+  NSString *path = [[NSString alloc] initWithCString:ClientPtr(params->path.ptr) encoding:NSUTF8StringEncoding];
   NSString *resolved_path = resolve_cache_dir(path, false);
   MTLSetShaderCachePath(resolved_path);
   params->ret_success = [MTLGetShaderCachePath() isEqualToString:resolved_path];
