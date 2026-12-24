@@ -3,6 +3,7 @@
 #include "com/com_object.hpp"
 #include "com/com_private_data.hpp"
 #include "d3d9.h"
+#include "d3d9_calls.hpp"
 #include "log/log.hpp"
 
 namespace dxmt {
@@ -20,6 +21,7 @@ class MTLD3D9Device;
   } while (0)
 
 IDirect3DDevice9Ex *D3D9DeviceAsInterface(MTLD3D9Device *device);
+D3D9Calls &D3D9DeviceCalls(MTLD3D9Device *device);
 
 /*
  * An object created by the device. Its public references keep the device
@@ -46,7 +48,10 @@ public:
     uint32_t count = --this->m_refCount;
     if (unlikely(!count)) {
       auto device = D3D9DeviceAsInterface(device_);
-      this->ReleasePrivate();
+      {
+        auto lock = D3D9DeviceCalls(device_).lock();
+        this->ReleasePrivate();
+      }
       device->Release();
     }
     return count;
@@ -80,6 +85,7 @@ public:
 
   HRESULT STDMETHODCALLTYPE
   SetPrivateData(REFGUID refguid, const void *pData, DWORD SizeOfData, DWORD Flags) override {
+    auto lock = D3D9DeviceCalls(this->device_).lock();
     HRESULT hr;
     if (Flags & D3DSPD_IUNKNOWN) {
       if (SizeOfData != sizeof(IUnknown *))
@@ -95,6 +101,7 @@ public:
   GetPrivateData(REFGUID refguid, void *pData, DWORD *pSizeOfData) override {
     if (!pSizeOfData)
       return D3DERR_INVALIDCALL;
+    auto lock = D3D9DeviceCalls(this->device_).lock();
     UINT size = *pSizeOfData;
     HRESULT hr = private_data_.getData(refguid, &size, pData);
     *pSizeOfData = size;
@@ -105,6 +112,7 @@ public:
 
   HRESULT STDMETHODCALLTYPE
   FreePrivateData(REFGUID refguid) override {
+    auto lock = D3D9DeviceCalls(this->device_).lock();
     HRESULT hr = private_data_.setData(refguid, 0, nullptr);
     return FAILED(hr) ? D3DERR_NOTFOUND : D3D_OK;
   }

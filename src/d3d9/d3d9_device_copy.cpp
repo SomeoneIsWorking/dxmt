@@ -90,7 +90,7 @@ MTLD3D9Device::UpdateSurface(
     IDirect3DSurface9 *pSourceSurface, const RECT *pSourceRect, IDirect3DSurface9 *pDestinationSurface,
     const POINT *pDestPoint
 ) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "UpdateSurface", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "UpdateSurface", 0, this, [&]() -> HRESULT {
     auto src = static_cast<MTLD3D9Surface *>(pSourceSurface);
     auto dst = static_cast<MTLD3D9Surface *>(pDestinationSurface);
     if (!src || !dst || src->texture() || !dst->texture())
@@ -147,7 +147,7 @@ MTLD3D9Device::copyRects(
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::UpdateTexture(IDirect3DBaseTexture9 *pSourceTexture, IDirect3DBaseTexture9 *pDestinationTexture) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "UpdateTexture", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "UpdateTexture", 0, this, [&]() -> HRESULT {
     auto src = D3D9GetTexture(pSourceTexture);
     auto dst = D3D9GetTexture(pDestinationTexture);
     if (!src || !dst || pSourceTexture->GetType() != pDestinationTexture->GetType())
@@ -186,7 +186,7 @@ MTLD3D9Device::UpdateTexture(IDirect3DBaseTexture9 *pSourceTexture, IDirect3DBas
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::GetRenderTargetData(IDirect3DSurface9 *pRenderTarget, IDirect3DSurface9 *pDestSurface) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "GetRenderTargetData", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "GetRenderTargetData", 0, this, [&]() -> HRESULT {
     auto src = static_cast<MTLD3D9Surface *>(pRenderTarget);
     auto dst = static_cast<MTLD3D9Surface *>(pDestSurface);
     if (!src || !dst || !src->texture() || dst->texture() || dst->image()->desc().pool != D3DPOOL_SYSTEMMEM)
@@ -201,7 +201,7 @@ MTLD3D9Device::GetRenderTargetData(IDirect3DSurface9 *pRenderTarget, IDirect3DSu
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::GetFrontBufferData(UINT iSwapChain, IDirect3DSurface9 *pDestSurface) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "GetFrontBufferData", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "GetFrontBufferData", 0, this, [&]() -> HRESULT {
     if (iSwapChain != 0 || !swapchain_)
       return D3DERR_INVALIDCALL;
     return swapchain_->GetFrontBufferData(pDestSurface);
@@ -213,7 +213,7 @@ MTLD3D9Device::StretchRect(
     IDirect3DSurface9 *pSourceSurface, const RECT *pSourceRect, IDirect3DSurface9 *pDestSurface, const RECT *pDestRect,
     D3DTEXTUREFILTERTYPE Filter
 ) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "StretchRect", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "StretchRect", 0, this, [&]() -> HRESULT {
     auto src = static_cast<MTLD3D9Surface *>(pSourceSurface);
     auto dst = static_cast<MTLD3D9Surface *>(pDestSurface);
     if (!src || !dst || !src->texture() || !dst->texture() || src == dst)
@@ -241,7 +241,7 @@ MTLD3D9Device::StretchRect(
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::ColorFill(IDirect3DSurface9 *pSurface, const RECT *pRect, D3DCOLOR color) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "ColorFill", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "ColorFill", 0, this, [&]() -> HRESULT {
     auto surface = static_cast<MTLD3D9Surface *>(pSurface);
     if (!surface || !surface->texture() || surface->image()->format().depth)
       return D3DERR_INVALIDCALL;

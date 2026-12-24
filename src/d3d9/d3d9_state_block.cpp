@@ -11,7 +11,7 @@ MTLD3D9StateBlock::MTLD3D9StateBlock(MTLD3D9Device *device, const D3D9StateMask 
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9StateBlock::QueryInterface(REFIID riid, void **ppvObject) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DStateBlock9", "QueryInterface", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DStateBlock9", "QueryInterface", 0, this, [&]() -> HRESULT {
     if (!ppvObject)
       return E_POINTER;
     *ppvObject = nullptr;
@@ -25,7 +25,7 @@ MTLD3D9StateBlock::QueryInterface(REFIID riid, void **ppvObject) {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9StateBlock::Capture() {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DStateBlock9", "Capture", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DStateBlock9", "Capture", 0, this, [&]() -> HRESULT {
     if (device_->recordingStateBlock())
       return D3DERR_INVALIDCALL;
     D3D9CopyState(mask_, device_->state(), state_);
@@ -35,7 +35,7 @@ MTLD3D9StateBlock::Capture() {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9StateBlock::Apply() {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DStateBlock9", "Apply", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DStateBlock9", "Apply", 0, this, [&]() -> HRESULT {
     if (device_->recordingStateBlock())
       return D3DERR_INVALIDCALL;
     D3D9CopyState(mask_, state_, device_->state());

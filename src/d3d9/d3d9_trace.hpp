@@ -9,10 +9,8 @@
 #include <cstdio>
 #include <map>
 #include <mutex>
-#include <optional>
 #include <string>
 #include <tuple>
-#include <type_traits>
 
 namespace dxmt {
 
@@ -141,23 +139,5 @@ template <> inline constexpr const char *D3D9InterfaceName<IDirect3DIndexBuffer9
 template <> inline constexpr const char *D3D9InterfaceName<IDirect3DTexture9> = "IDirect3DTexture9";
 template <> inline constexpr const char *D3D9InterfaceName<IDirect3DCubeTexture9> = "IDirect3DCubeTexture9";
 template <> inline constexpr const char *D3D9InterfaceName<IDirect3DVolumeTexture9> = "IDirect3DVolumeTexture9";
-
-// Runs a COM method's body. `trace` is null where there is no device (IDirect3D9); `detail`
-// splits a method's counts (a lock's flags), 0 elsewhere.
-template <typename Body>
-auto
-D3D9Logged(D3D9Trace *trace, const char *iface, const char *method, uint32_t detail, const void *self, Body &&body) {
-  std::optional<D3D9Trace::Call> call;
-  if (trace && D3D9Trace::on())
-    call.emplace(trace, iface, method, detail);
-  if constexpr (std::is_same_v<std::invoke_result_t<Body>, HRESULT>) {
-    HRESULT hr = body();
-    if (FAILED(hr))
-      WARN("d3d9: ", iface, "::", method, " ", self, " -> ", D3D9HResult(hr));
-    return hr;
-  } else {
-    return body();
-  }
-}
 
 } // namespace dxmt

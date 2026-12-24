@@ -21,7 +21,7 @@ MTLD3D9Surface::~MTLD3D9Surface() {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Surface::QueryInterface(REFIID riid, void **ppvObject) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DSurface9", "QueryInterface", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DSurface9", "QueryInterface", 0, this, [&]() -> HRESULT {
     if (!ppvObject)
       return E_POINTER;
     *ppvObject = nullptr;
@@ -50,7 +50,7 @@ MTLD3D9Surface::desc() const {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Surface::GetDesc(D3DSURFACE_DESC *pDesc) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DSurface9", "GetDesc", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DSurface9", "GetDesc", 0, this, [&]() -> HRESULT {
     if (!pDesc)
       return D3DERR_INVALIDCALL;
     *pDesc = desc();
@@ -60,7 +60,7 @@ MTLD3D9Surface::GetDesc(D3DSURFACE_DESC *pDesc) {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Surface::LockRect(D3DLOCKED_RECT *pLockedRect, const RECT *pRect, DWORD Flags) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DSurface9", "LockRect", Flags, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DSurface9", "LockRect", Flags, this, [&]() -> HRESULT {
     if (!pLockedRect)
       return D3DERR_INVALIDCALL;
     return image_->lock(subresource_, pRect, Flags, *pLockedRect);
@@ -69,7 +69,7 @@ MTLD3D9Surface::LockRect(D3DLOCKED_RECT *pLockedRect, const RECT *pRect, DWORD F
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Surface::UnlockRect() {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DSurface9", "UnlockRect", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DSurface9", "UnlockRect", 0, this, [&]() -> HRESULT {
     return image_->unlock(subresource_);
   });
 }
@@ -110,7 +110,7 @@ DibInfoForFormat(D3DFORMAT format, uint32_t width, uint32_t height, BITMAPINFO *
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Surface::GetDC(HDC *phdc) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DSurface9", "GetDC", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DSurface9", "GetDC", 0, this, [&]() -> HRESULT {
     if (!phdc)
       return D3DERR_INVALIDCALL;
     *phdc = nullptr;
@@ -159,7 +159,7 @@ MTLD3D9Surface::GetDC(HDC *phdc) {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Surface::ReleaseDC(HDC hdc) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DSurface9", "ReleaseDC", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DSurface9", "ReleaseDC", 0, this, [&]() -> HRESULT {
     if (!dc_ || hdc != dc_ || !image_->locked(subresource_))
       return D3DERR_INVALIDCALL;
     GdiFlush();

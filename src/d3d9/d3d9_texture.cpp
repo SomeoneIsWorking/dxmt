@@ -76,7 +76,7 @@ MTLD3D9TextureBase<Interface, Level>::unlockLevel(UINT face, UINT level) {
 template <typename Interface, typename Level>
 DWORD STDMETHODCALLTYPE
 MTLD3D9TextureBase<Interface, Level>::SetLOD(DWORD LODNew) {
-  return D3D9Logged(&this->device_->trace(), D3D9InterfaceName<Interface>, "SetLOD", 0, this, [&]() -> DWORD {
+  return D3D9Method(&this->device_->calls(), D3D9InterfaceName<Interface>, "SetLOD", 0, this, [&]() -> DWORD {
     DWORD old = lod_;
     if (this->pool_ == D3DPOOL_MANAGED)
       lod_ = std::min<DWORD>(LODNew, visible_levels_ - 1);
@@ -87,7 +87,7 @@ MTLD3D9TextureBase<Interface, Level>::SetLOD(DWORD LODNew) {
 template <typename Interface, typename Level>
 DWORD STDMETHODCALLTYPE
 MTLD3D9TextureBase<Interface, Level>::GetLOD() {
-  return D3D9Logged(&this->device_->trace(), D3D9InterfaceName<Interface>, "GetLOD", 0, this, [&]() -> DWORD {
+  return D3D9Method(&this->device_->calls(), D3D9InterfaceName<Interface>, "GetLOD", 0, this, [&]() -> DWORD {
     return lod_;
   });
 }
@@ -95,7 +95,7 @@ MTLD3D9TextureBase<Interface, Level>::GetLOD() {
 template <typename Interface, typename Level>
 DWORD STDMETHODCALLTYPE
 MTLD3D9TextureBase<Interface, Level>::GetLevelCount() {
-  return D3D9Logged(&this->device_->trace(), D3D9InterfaceName<Interface>, "GetLevelCount", 0, this, [&]() -> DWORD {
+  return D3D9Method(&this->device_->calls(), D3D9InterfaceName<Interface>, "GetLevelCount", 0, this, [&]() -> DWORD {
     return visible_levels_;
   });
 }
@@ -103,7 +103,7 @@ MTLD3D9TextureBase<Interface, Level>::GetLevelCount() {
 template <typename Interface, typename Level>
 HRESULT STDMETHODCALLTYPE
 MTLD3D9TextureBase<Interface, Level>::SetAutoGenFilterType(D3DTEXTUREFILTERTYPE FilterType) {
-  return D3D9Logged(&this->device_->trace(), D3D9InterfaceName<Interface>, "SetAutoGenFilterType", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), D3D9InterfaceName<Interface>, "SetAutoGenFilterType", 0, this, [&]() -> HRESULT {
     if (FilterType == D3DTEXF_NONE)
       return D3DERR_INVALIDCALL;
     autogen_filter_ = FilterType;
@@ -114,7 +114,7 @@ MTLD3D9TextureBase<Interface, Level>::SetAutoGenFilterType(D3DTEXTUREFILTERTYPE 
 template <typename Interface, typename Level>
 D3DTEXTUREFILTERTYPE STDMETHODCALLTYPE
 MTLD3D9TextureBase<Interface, Level>::GetAutoGenFilterType() {
-  return D3D9Logged(&this->device_->trace(), D3D9InterfaceName<Interface>, "GetAutoGenFilterType", 0, this, [&]() -> D3DTEXTUREFILTERTYPE {
+  return D3D9Method(&this->device_->calls(), D3D9InterfaceName<Interface>, "GetAutoGenFilterType", 0, this, [&]() -> D3DTEXTUREFILTERTYPE {
     return autogen_filter_;
   });
 }
@@ -122,7 +122,7 @@ MTLD3D9TextureBase<Interface, Level>::GetAutoGenFilterType() {
 template <typename Interface, typename Level>
 void STDMETHODCALLTYPE
 MTLD3D9TextureBase<Interface, Level>::GenerateMipSubLevels() {
-  return D3D9Logged(&this->device_->trace(), D3D9InterfaceName<Interface>, "GenerateMipSubLevels", 0, this, [&]() {
+  return D3D9Method(&this->device_->calls(), D3D9InterfaceName<Interface>, "GenerateMipSubLevels", 0, this, [&]() {
     if (autogen_mips_)
       generateMips(this->device_);
   });
@@ -134,7 +134,7 @@ template class MTLD3D9TextureBase<IDirect3DVolumeTexture9, MTLD3D9Volume>;
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Texture2D::QueryInterface(REFIID riid, void **ppvObject) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DTexture9", "QueryInterface", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DTexture9", "QueryInterface", 0, this, [&]() -> HRESULT {
     if (!ppvObject)
       return E_POINTER;
     *ppvObject = nullptr;
@@ -149,35 +149,35 @@ MTLD3D9Texture2D::QueryInterface(REFIID riid, void **ppvObject) {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Texture2D::GetLevelDesc(UINT Level, D3DSURFACE_DESC *pDesc) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DTexture9", "GetLevelDesc", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DTexture9", "GetLevelDesc", 0, this, [&]() -> HRESULT {
     return levelDesc(Level, pDesc);
   });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Texture2D::GetSurfaceLevel(UINT Level, IDirect3DSurface9 **ppSurfaceLevel) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DTexture9", "GetSurfaceLevel", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DTexture9", "GetSurfaceLevel", 0, this, [&]() -> HRESULT {
     return getLevel(0, Level, ppSurfaceLevel);
   });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Texture2D::LockRect(UINT Level, D3DLOCKED_RECT *pLockedRect, const RECT *pRect, DWORD Flags) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DTexture9", "LockRect", Flags, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DTexture9", "LockRect", Flags, this, [&]() -> HRESULT {
     return lockLevel(0, Level, pLockedRect, pRect, Flags);
   });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Texture2D::UnlockRect(UINT Level) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DTexture9", "UnlockRect", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DTexture9", "UnlockRect", 0, this, [&]() -> HRESULT {
     return unlockLevel(0, Level);
   });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Texture2D::AddDirtyRect(const RECT *pDirtyRect) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DTexture9", "AddDirtyRect", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DTexture9", "AddDirtyRect", 0, this, [&]() -> HRESULT {
     // Every unlock uploads what it locked, so there is nothing left to track.
     return D3D_OK;
   });
@@ -185,7 +185,7 @@ MTLD3D9Texture2D::AddDirtyRect(const RECT *pDirtyRect) {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9TextureCube::QueryInterface(REFIID riid, void **ppvObject) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DCubeTexture9", "QueryInterface", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DCubeTexture9", "QueryInterface", 0, this, [&]() -> HRESULT {
     if (!ppvObject)
       return E_POINTER;
     *ppvObject = nullptr;
@@ -200,14 +200,14 @@ MTLD3D9TextureCube::QueryInterface(REFIID riid, void **ppvObject) {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9TextureCube::GetLevelDesc(UINT Level, D3DSURFACE_DESC *pDesc) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DCubeTexture9", "GetLevelDesc", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DCubeTexture9", "GetLevelDesc", 0, this, [&]() -> HRESULT {
     return levelDesc(Level, pDesc);
   });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9TextureCube::GetCubeMapSurface(D3DCUBEMAP_FACES FaceType, UINT Level, IDirect3DSurface9 **ppCubeMapSurface) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DCubeTexture9", "GetCubeMapSurface", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DCubeTexture9", "GetCubeMapSurface", 0, this, [&]() -> HRESULT {
     return getLevel(UINT(FaceType), Level, ppCubeMapSurface);
   });
 }
@@ -216,28 +216,28 @@ HRESULT STDMETHODCALLTYPE
 MTLD3D9TextureCube::LockRect(
     D3DCUBEMAP_FACES FaceType, UINT Level, D3DLOCKED_RECT *pLockedRect, const RECT *pRect, DWORD Flags
 ) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DCubeTexture9", "LockRect", Flags, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DCubeTexture9", "LockRect", Flags, this, [&]() -> HRESULT {
     return lockLevel(UINT(FaceType), Level, pLockedRect, pRect, Flags);
   });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9TextureCube::UnlockRect(D3DCUBEMAP_FACES FaceType, UINT Level) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DCubeTexture9", "UnlockRect", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DCubeTexture9", "UnlockRect", 0, this, [&]() -> HRESULT {
     return unlockLevel(UINT(FaceType), Level);
   });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9TextureCube::AddDirtyRect(D3DCUBEMAP_FACES FaceType, const RECT *pDirtyRect) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DCubeTexture9", "AddDirtyRect", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DCubeTexture9", "AddDirtyRect", 0, this, [&]() -> HRESULT {
     return D3D_OK;
   });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9TextureVolume::QueryInterface(REFIID riid, void **ppvObject) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DVolumeTexture9", "QueryInterface", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DVolumeTexture9", "QueryInterface", 0, this, [&]() -> HRESULT {
     if (!ppvObject)
       return E_POINTER;
     *ppvObject = nullptr;
@@ -252,21 +252,21 @@ MTLD3D9TextureVolume::QueryInterface(REFIID riid, void **ppvObject) {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9TextureVolume::GetLevelDesc(UINT Level, D3DVOLUME_DESC *pDesc) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DVolumeTexture9", "GetLevelDesc", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DVolumeTexture9", "GetLevelDesc", 0, this, [&]() -> HRESULT {
     return levelDesc(Level, pDesc);
   });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9TextureVolume::GetVolumeLevel(UINT Level, IDirect3DVolume9 **ppVolumeLevel) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DVolumeTexture9", "GetVolumeLevel", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DVolumeTexture9", "GetVolumeLevel", 0, this, [&]() -> HRESULT {
     return getLevel(0, Level, ppVolumeLevel);
   });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9TextureVolume::LockBox(UINT Level, D3DLOCKED_BOX *pLockedVolume, const D3DBOX *pBox, DWORD Flags) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DVolumeTexture9", "LockBox", Flags, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DVolumeTexture9", "LockBox", Flags, this, [&]() -> HRESULT {
     if (!levelObject(0, Level) || !pLockedVolume)
       return D3DERR_INVALIDCALL;
     return image_->lockBox(image_->subresource(0, Level), pBox, Flags, *pLockedVolume);
@@ -275,14 +275,14 @@ MTLD3D9TextureVolume::LockBox(UINT Level, D3DLOCKED_BOX *pLockedVolume, const D3
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9TextureVolume::UnlockBox(UINT Level) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DVolumeTexture9", "UnlockBox", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DVolumeTexture9", "UnlockBox", 0, this, [&]() -> HRESULT {
     return unlockLevel(0, Level);
   });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9TextureVolume::AddDirtyBox(const D3DBOX *pDirtyBox) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DVolumeTexture9", "AddDirtyBox", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DVolumeTexture9", "AddDirtyBox", 0, this, [&]() -> HRESULT {
     return D3D_OK;
   });
 }

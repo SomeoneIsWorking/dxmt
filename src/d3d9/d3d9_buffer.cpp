@@ -27,7 +27,7 @@ MTLD3D9Buffer<Interface, Desc>::allocationFlags() const {
 template <typename Interface, typename Desc>
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Buffer<Interface, Desc>::QueryInterface(REFIID riid, void **ppvObject) {
-  return D3D9Logged(&this->device_->trace(), D3D9InterfaceName<Interface>, "QueryInterface", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), D3D9InterfaceName<Interface>, "QueryInterface", 0, this, [&]() -> HRESULT {
     if (!ppvObject)
       return E_POINTER;
     *ppvObject = nullptr;
@@ -42,7 +42,7 @@ MTLD3D9Buffer<Interface, Desc>::QueryInterface(REFIID riid, void **ppvObject) {
 template <typename Interface, typename Desc>
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Buffer<Interface, Desc>::Lock(UINT OffsetToLock, UINT SizeToLock, void **ppbData, DWORD Flags) {
-  return D3D9Logged(&this->device_->trace(), D3D9InterfaceName<Interface>, "Lock", Flags, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), D3D9InterfaceName<Interface>, "Lock", Flags, this, [&]() -> HRESULT {
     if (!ppbData)
       return D3DERR_INVALIDCALL;
     *ppbData = nullptr;
@@ -74,7 +74,7 @@ MTLD3D9Buffer<Interface, Desc>::Lock(UINT OffsetToLock, UINT SizeToLock, void **
 template <typename Interface, typename Desc>
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Buffer<Interface, Desc>::Unlock() {
-  return D3D9Logged(&this->device_->trace(), D3D9InterfaceName<Interface>, "Unlock", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), D3D9InterfaceName<Interface>, "Unlock", 0, this, [&]() -> HRESULT {
     if (!lock_count_)
       return D3DERR_INVALIDCALL;
     if (!--lock_count_)
@@ -86,7 +86,7 @@ MTLD3D9Buffer<Interface, Desc>::Unlock() {
 template <typename Interface, typename Desc>
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Buffer<Interface, Desc>::GetDesc(Desc *pDesc) {
-  return D3D9Logged(&this->device_->trace(), D3D9InterfaceName<Interface>, "GetDesc", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), D3D9InterfaceName<Interface>, "GetDesc", 0, this, [&]() -> HRESULT {
     if (!pDesc)
       return D3DERR_INVALIDCALL;
     *pDesc = desc_;

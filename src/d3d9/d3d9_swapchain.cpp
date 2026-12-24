@@ -65,7 +65,7 @@ MTLD3D9SwapChain::initialize() {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9SwapChain::QueryInterface(REFIID riid, void **ppvObject) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DSwapChain9", "QueryInterface", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DSwapChain9", "QueryInterface", 0, this, [&]() -> HRESULT {
     if (!ppvObject)
       return E_POINTER;
     *ppvObject = nullptr;
@@ -81,7 +81,7 @@ HRESULT STDMETHODCALLTYPE
 MTLD3D9SwapChain::Present(
     const RECT *pSourceRect, const RECT *pDestRect, HWND hDestWindowOverride, const RGNDATA *pDirtyRegion, DWORD dwFlags
 ) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DSwapChain9", "Present", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DSwapChain9", "Present", 0, this, [&]() -> HRESULT {
     if (pSourceRect || pDestRect || hDestWindowOverride || pDirtyRegion)
       D3D9_STUB_LOG("IDirect3DSwapChain9::Present"); // presenting a sub-rectangle or to another window isn't handled yet
 
@@ -127,7 +127,7 @@ MTLD3D9SwapChain::Present(
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9SwapChain::GetFrontBufferData(IDirect3DSurface9 *pDestSurface) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DSwapChain9", "GetFrontBufferData", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DSwapChain9", "GetFrontBufferData", 0, this, [&]() -> HRESULT {
     // The destination is an A8R8G8B8 system-memory surface the size of the display; a windowed
     // swap chain's image lands at its client area's position on screen, clipped to the surface.
     if (!pDestSurface)
@@ -175,7 +175,7 @@ MTLD3D9SwapChain::GetFrontBufferData(IDirect3DSurface9 *pDestSurface) {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9SwapChain::GetBackBuffer(UINT iBackBuffer, D3DBACKBUFFER_TYPE Type, IDirect3DSurface9 **ppBackBuffer) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DSwapChain9", "GetBackBuffer", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DSwapChain9", "GetBackBuffer", 0, this, [&]() -> HRESULT {
     if (!ppBackBuffer)
       return D3DERR_INVALIDCALL;
     *ppBackBuffer = nullptr;
@@ -188,7 +188,7 @@ MTLD3D9SwapChain::GetBackBuffer(UINT iBackBuffer, D3DBACKBUFFER_TYPE Type, IDire
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9SwapChain::GetRasterStatus(D3DRASTER_STATUS *pRasterStatus) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DSwapChain9", "GetRasterStatus", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DSwapChain9", "GetRasterStatus", 0, this, [&]() -> HRESULT {
     if (!pRasterStatus)
       return D3DERR_INVALIDCALL;
     pRasterStatus->InVBlank = TRUE;
@@ -199,14 +199,14 @@ MTLD3D9SwapChain::GetRasterStatus(D3DRASTER_STATUS *pRasterStatus) {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9SwapChain::GetDisplayMode(D3DDISPLAYMODE *pMode) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DSwapChain9", "GetDisplayMode", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DSwapChain9", "GetDisplayMode", 0, this, [&]() -> HRESULT {
     return device_->GetDisplayMode(0, pMode);
   });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9SwapChain::GetPresentParameters(D3DPRESENT_PARAMETERS *pPresentationParameters) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DSwapChain9", "GetPresentParameters", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DSwapChain9", "GetPresentParameters", 0, this, [&]() -> HRESULT {
     if (!pPresentationParameters)
       return D3DERR_INVALIDCALL;
     *pPresentationParameters = params_;
@@ -216,7 +216,7 @@ MTLD3D9SwapChain::GetPresentParameters(D3DPRESENT_PARAMETERS *pPresentationParam
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9SwapChain::GetLastPresentCount(UINT *pLastPresentCount) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DSwapChain9", "GetLastPresentCount", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DSwapChain9", "GetLastPresentCount", 0, this, [&]() -> HRESULT {
     if (!pLastPresentCount)
       return D3DERR_INVALIDCALL;
     *pLastPresentCount = present_count_;
@@ -226,7 +226,7 @@ MTLD3D9SwapChain::GetLastPresentCount(UINT *pLastPresentCount) {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9SwapChain::GetPresentStats(D3DPRESENTSTATS *pPresentationStatistics) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DSwapChain9", "GetPresentStats", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DSwapChain9", "GetPresentStats", 0, this, [&]() -> HRESULT {
     D3D9_STUB_LOG("IDirect3DSwapChain9::GetPresentStats");
     return D3DERR_INVALIDCALL;
   });
@@ -234,7 +234,7 @@ MTLD3D9SwapChain::GetPresentStats(D3DPRESENTSTATS *pPresentationStatistics) {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9SwapChain::GetDisplayModeEx(D3DDISPLAYMODEEX *pMode, D3DDISPLAYROTATION *pRotation) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DSwapChain9", "GetDisplayModeEx", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DSwapChain9", "GetDisplayModeEx", 0, this, [&]() -> HRESULT {
     return device_->GetDisplayModeEx(0, pMode, pRotation);
   });
 }

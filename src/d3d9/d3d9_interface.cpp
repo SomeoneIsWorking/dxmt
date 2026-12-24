@@ -62,7 +62,7 @@ MTLD3D9Interface::MTLD3D9Interface(bool extended, WMT::Device device) : extended
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Interface::QueryInterface(REFIID riid, void **ppvObject) {
-  return D3D9Logged(nullptr, "IDirect3D9", "QueryInterface", 0, this, [&]() -> HRESULT {
+  return D3D9Method(nullptr, "IDirect3D9", "QueryInterface", 0, this, [&]() -> HRESULT {
     if (!ppvObject)
       return E_POINTER;
     *ppvObject = nullptr;
@@ -80,21 +80,21 @@ MTLD3D9Interface::QueryInterface(REFIID riid, void **ppvObject) {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Interface::RegisterSoftwareDevice(void *pInitializeFunction) {
-  return D3D9Logged(nullptr, "IDirect3D9", "RegisterSoftwareDevice", 0, this, [&]() -> HRESULT {
+  return D3D9Method(nullptr, "IDirect3D9", "RegisterSoftwareDevice", 0, this, [&]() -> HRESULT {
     return D3DERR_INVALIDCALL;
   });
 }
 
 UINT STDMETHODCALLTYPE
 MTLD3D9Interface::GetAdapterCount() {
-  return D3D9Logged(nullptr, "IDirect3D9", "GetAdapterCount", 0, this, [&]() -> UINT {
+  return D3D9Method(nullptr, "IDirect3D9", "GetAdapterCount", 0, this, [&]() -> UINT {
     return 1;
   });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Interface::GetAdapterIdentifier(UINT Adapter, DWORD Flags, D3DADAPTER_IDENTIFIER9 *pIdentifier) {
-  return D3D9Logged(nullptr, "IDirect3D9", "GetAdapterIdentifier", 0, this, [&]() -> HRESULT {
+  return D3D9Method(nullptr, "IDirect3D9", "GetAdapterIdentifier", 0, this, [&]() -> HRESULT {
     if (Adapter != 0 || !pIdentifier)
       return D3DERR_INVALIDCALL;
     std::memset(pIdentifier, 0, sizeof(*pIdentifier));
@@ -114,7 +114,7 @@ MTLD3D9Interface::GetAdapterIdentifier(UINT Adapter, DWORD Flags, D3DADAPTER_IDE
 
 UINT STDMETHODCALLTYPE
 MTLD3D9Interface::GetAdapterModeCount(UINT Adapter, D3DFORMAT Format) {
-  return D3D9Logged(nullptr, "IDirect3D9", "GetAdapterModeCount", 0, this, [&]() -> UINT {
+  return D3D9Method(nullptr, "IDirect3D9", "GetAdapterModeCount", 0, this, [&]() -> UINT {
     if (Adapter != 0)
       return 0;
     return UINT(D3D9DisplayModes(Format).size());
@@ -123,7 +123,7 @@ MTLD3D9Interface::GetAdapterModeCount(UINT Adapter, D3DFORMAT Format) {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Interface::EnumAdapterModes(UINT Adapter, D3DFORMAT Format, UINT Mode, D3DDISPLAYMODE *pMode) {
-  return D3D9Logged(nullptr, "IDirect3D9", "EnumAdapterModes", 0, this, [&]() -> HRESULT {
+  return D3D9Method(nullptr, "IDirect3D9", "EnumAdapterModes", 0, this, [&]() -> HRESULT {
     if (Adapter != 0 || !pMode)
       return D3DERR_INVALIDCALL;
     auto modes = D3D9DisplayModes(Format);
@@ -139,7 +139,7 @@ MTLD3D9Interface::EnumAdapterModes(UINT Adapter, D3DFORMAT Format, UINT Mode, D3
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Interface::GetAdapterDisplayMode(UINT Adapter, D3DDISPLAYMODE *pMode) {
-  return D3D9Logged(nullptr, "IDirect3D9", "GetAdapterDisplayMode", 0, this, [&]() -> HRESULT {
+  return D3D9Method(nullptr, "IDirect3D9", "GetAdapterDisplayMode", 0, this, [&]() -> HRESULT {
     if (Adapter != 0 || !pMode)
       return D3DERR_INVALIDCALL;
     D3DDISPLAYMODEEX mode;
@@ -157,7 +157,7 @@ HRESULT STDMETHODCALLTYPE
 MTLD3D9Interface::CheckDeviceType(
     UINT Adapter, D3DDEVTYPE DevType, D3DFORMAT AdapterFormat, D3DFORMAT BackBufferFormat, BOOL bWindowed
 ) {
-  return D3D9Logged(nullptr, "IDirect3D9", "CheckDeviceType", 0, this, [&]() -> HRESULT {
+  return D3D9Method(nullptr, "IDirect3D9", "CheckDeviceType", 0, this, [&]() -> HRESULT {
     if (Adapter != 0)
       return D3DERR_INVALIDCALL;
     if (!IsSupportedDisplayFormat(AdapterFormat) || !IsSupportedBackBufferFormat(BackBufferFormat, bWindowed) ||
@@ -175,7 +175,7 @@ MTLD3D9Interface::CheckDeviceFormat(
     UINT Adapter, D3DDEVTYPE DeviceType, D3DFORMAT AdapterFormat, DWORD Usage, D3DRESOURCETYPE RType,
     D3DFORMAT CheckFormat
 ) {
-  return D3D9Logged(nullptr, "IDirect3D9", "CheckDeviceFormat", 0, this, [&]() -> HRESULT {
+  return D3D9Method(nullptr, "IDirect3D9", "CheckDeviceFormat", 0, this, [&]() -> HRESULT {
     if (Adapter != 0)
       return D3DERR_INVALIDCALL;
     D3D9Format format;
@@ -216,7 +216,7 @@ MTLD3D9Interface::CheckDeviceMultiSampleType(
     UINT Adapter, D3DDEVTYPE DeviceType, D3DFORMAT SurfaceFormat, BOOL Windowed, D3DMULTISAMPLE_TYPE MultiSampleType,
     DWORD *pQualityLevels
 ) {
-  return D3D9Logged(nullptr, "IDirect3D9", "CheckDeviceMultiSampleType", 0, this, [&]() -> HRESULT {
+  return D3D9Method(nullptr, "IDirect3D9", "CheckDeviceMultiSampleType", 0, this, [&]() -> HRESULT {
     if (Adapter != 0)
       return D3DERR_INVALIDCALL;
     if (pQualityLevels)
@@ -230,7 +230,7 @@ MTLD3D9Interface::CheckDepthStencilMatch(
     UINT Adapter, D3DDEVTYPE DeviceType, D3DFORMAT AdapterFormat, D3DFORMAT RenderTargetFormat,
     D3DFORMAT DepthStencilFormat
 ) {
-  return D3D9Logged(nullptr, "IDirect3D9", "CheckDepthStencilMatch", 0, this, [&]() -> HRESULT {
+  return D3D9Method(nullptr, "IDirect3D9", "CheckDepthStencilMatch", 0, this, [&]() -> HRESULT {
     if (Adapter != 0)
       return D3DERR_INVALIDCALL;
     D3D9Format color, depth;
@@ -245,7 +245,7 @@ HRESULT STDMETHODCALLTYPE
 MTLD3D9Interface::CheckDeviceFormatConversion(
     UINT Adapter, D3DDEVTYPE DeviceType, D3DFORMAT SourceFormat, D3DFORMAT TargetFormat
 ) {
-  return D3D9Logged(nullptr, "IDirect3D9", "CheckDeviceFormatConversion", 0, this, [&]() -> HRESULT {
+  return D3D9Method(nullptr, "IDirect3D9", "CheckDeviceFormatConversion", 0, this, [&]() -> HRESULT {
     if (Adapter != 0)
       return D3DERR_INVALIDCALL;
     // StretchRect converts between color formats by drawing.
@@ -379,7 +379,7 @@ MTLD3D9Interface::fillCaps(D3DDEVTYPE DeviceType, D3DCAPS9 *pCaps) {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Interface::GetDeviceCaps(UINT Adapter, D3DDEVTYPE DeviceType, D3DCAPS9 *pCaps) {
-  return D3D9Logged(nullptr, "IDirect3D9", "GetDeviceCaps", 0, this, [&]() -> HRESULT {
+  return D3D9Method(nullptr, "IDirect3D9", "GetDeviceCaps", 0, this, [&]() -> HRESULT {
     if (Adapter != 0 || !pCaps)
       return D3DERR_INVALIDCALL;
     fillCaps(DeviceType, pCaps);
@@ -389,7 +389,7 @@ MTLD3D9Interface::GetDeviceCaps(UINT Adapter, D3DDEVTYPE DeviceType, D3DCAPS9 *p
 
 HMONITOR STDMETHODCALLTYPE
 MTLD3D9Interface::GetAdapterMonitor(UINT Adapter) {
-  return D3D9Logged(nullptr, "IDirect3D9", "GetAdapterMonitor", 0, this, [&]() -> HMONITOR {
+  return D3D9Method(nullptr, "IDirect3D9", "GetAdapterMonitor", 0, this, [&]() -> HMONITOR {
     if (Adapter != 0)
       return nullptr;
     POINT origin = {0, 0};
@@ -402,7 +402,7 @@ MTLD3D9Interface::CreateDevice(
     UINT Adapter, D3DDEVTYPE DeviceType, HWND hFocusWindow, DWORD BehaviorFlags,
     D3DPRESENT_PARAMETERS *pPresentationParameters, IDirect3DDevice9 **ppReturnedDeviceInterface
 ) {
-  return D3D9Logged(nullptr, "IDirect3D9", "CreateDevice", 0, this, [&]() -> HRESULT {
+  return D3D9Method(nullptr, "IDirect3D9", "CreateDevice", 0, this, [&]() -> HRESULT {
     IDirect3DDevice9Ex *device = nullptr;
     if (!ppReturnedDeviceInterface)
       return D3DERR_INVALIDCALL;
@@ -415,7 +415,7 @@ MTLD3D9Interface::CreateDevice(
 
 UINT STDMETHODCALLTYPE
 MTLD3D9Interface::GetAdapterModeCountEx(UINT Adapter, const D3DDISPLAYMODEFILTER *pFilter) {
-  return D3D9Logged(nullptr, "IDirect3D9", "GetAdapterModeCountEx", 0, this, [&]() -> UINT {
+  return D3D9Method(nullptr, "IDirect3D9", "GetAdapterModeCountEx", 0, this, [&]() -> UINT {
     if (Adapter != 0 || !pFilter)
       return 0;
     return UINT(D3D9DisplayModes(pFilter->Format).size());
@@ -424,7 +424,7 @@ MTLD3D9Interface::GetAdapterModeCountEx(UINT Adapter, const D3DDISPLAYMODEFILTER
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Interface::EnumAdapterModesEx(UINT Adapter, const D3DDISPLAYMODEFILTER *pFilter, UINT Mode, D3DDISPLAYMODEEX *pMode) {
-  return D3D9Logged(nullptr, "IDirect3D9", "EnumAdapterModesEx", 0, this, [&]() -> HRESULT {
+  return D3D9Method(nullptr, "IDirect3D9", "EnumAdapterModesEx", 0, this, [&]() -> HRESULT {
     if (Adapter != 0 || !pFilter || !pMode)
       return D3DERR_INVALIDCALL;
     auto modes = D3D9DisplayModes(pFilter->Format);
@@ -437,7 +437,7 @@ MTLD3D9Interface::EnumAdapterModesEx(UINT Adapter, const D3DDISPLAYMODEFILTER *p
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Interface::GetAdapterDisplayModeEx(UINT Adapter, D3DDISPLAYMODEEX *pMode, D3DDISPLAYROTATION *pRotation) {
-  return D3D9Logged(nullptr, "IDirect3D9", "GetAdapterDisplayModeEx", 0, this, [&]() -> HRESULT {
+  return D3D9Method(nullptr, "IDirect3D9", "GetAdapterDisplayModeEx", 0, this, [&]() -> HRESULT {
     if (Adapter != 0 || !pMode)
       return D3DERR_INVALIDCALL;
     if (!D3D9CurrentDisplayMode(*pMode))
@@ -454,7 +454,7 @@ MTLD3D9Interface::CreateDeviceEx(
     D3DPRESENT_PARAMETERS *pPresentationParameters, D3DDISPLAYMODEEX *pFullscreenDisplayMode,
     IDirect3DDevice9Ex **ppReturnedDeviceInterface
 ) {
-  return D3D9Logged(nullptr, "IDirect3D9", "CreateDeviceEx", 0, this, [&]() -> HRESULT {
+  return D3D9Method(nullptr, "IDirect3D9", "CreateDeviceEx", 0, this, [&]() -> HRESULT {
     if (!ppReturnedDeviceInterface || !pPresentationParameters || Adapter != 0)
       return D3DERR_INVALIDCALL;
     *ppReturnedDeviceInterface = nullptr;
@@ -485,7 +485,7 @@ MTLD3D9Interface::CreateDeviceEx(
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Interface::GetAdapterLUID(UINT Adapter, LUID *pLUID) {
-  return D3D9Logged(nullptr, "IDirect3D9", "GetAdapterLUID", 0, this, [&]() -> HRESULT {
+  return D3D9Method(nullptr, "IDirect3D9", "GetAdapterLUID", 0, this, [&]() -> HRESULT {
     if (Adapter != 0 || !pLUID)
       return D3DERR_INVALIDCALL;
     uint64_t registry_id = device_.registryID();

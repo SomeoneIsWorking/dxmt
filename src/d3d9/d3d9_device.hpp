@@ -3,6 +3,7 @@
 #include "com/com_object.hpp"
 #include "com/com_pointer.hpp"
 #include "d3d9_buffer.hpp"
+#include "d3d9_calls.hpp"
 #include "d3d9_command_stream.hpp"
 #include "d3d9_display.hpp"
 #include "d3d9_interface.hpp"
@@ -62,6 +63,11 @@ public:
   D3D9Trace &
   trace() {
     return trace_;
+  }
+
+  D3D9Calls &
+  calls() {
+    return calls_;
   }
 
   // The device's current state (not a recording state block's).
@@ -360,6 +366,7 @@ private:
   std::unique_ptr<D3D9Renderer> renderer_;
   D3D9Display display_;
   D3D9Trace trace_;
+  D3D9Calls calls_;
 
   Com<MTLD3D9SwapChain, false> swapchain_;
   Com<MTLD3D9Surface, false> render_target_;

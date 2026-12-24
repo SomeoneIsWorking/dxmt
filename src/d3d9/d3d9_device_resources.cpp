@@ -7,7 +7,7 @@ MTLD3D9Device::CreateTexture(
     UINT Width, UINT Height, UINT Levels, DWORD Usage, D3DFORMAT Format, D3DPOOL Pool, IDirect3DTexture9 **ppTexture,
     HANDLE *pSharedHandle
 ) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "CreateTexture", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "CreateTexture", 0, this, [&]() -> HRESULT {
     if (!ppTexture)
       return D3DERR_INVALIDCALL;
     *ppTexture = nullptr;
@@ -27,7 +27,7 @@ MTLD3D9Device::CreateCubeTexture(
     UINT EdgeLength, UINT Levels, DWORD Usage, D3DFORMAT Format, D3DPOOL Pool, IDirect3DCubeTexture9 **ppCubeTexture,
     HANDLE *pSharedHandle
 ) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "CreateCubeTexture", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "CreateCubeTexture", 0, this, [&]() -> HRESULT {
     if (!ppCubeTexture)
       return D3DERR_INVALIDCALL;
     *ppCubeTexture = nullptr;
@@ -47,7 +47,7 @@ MTLD3D9Device::CreateVolumeTexture(
     UINT Width, UINT Height, UINT Depth, UINT Levels, DWORD Usage, D3DFORMAT Format, D3DPOOL Pool,
     IDirect3DVolumeTexture9 **ppVolumeTexture, HANDLE *pSharedHandle
 ) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "CreateVolumeTexture", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "CreateVolumeTexture", 0, this, [&]() -> HRESULT {
     if (!ppVolumeTexture)
       return D3DERR_INVALIDCALL;
     *ppVolumeTexture = nullptr;
@@ -61,7 +61,7 @@ HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::CreateVertexBuffer(
     UINT Length, DWORD Usage, DWORD FVF, D3DPOOL Pool, IDirect3DVertexBuffer9 **ppVertexBuffer, HANDLE *pSharedHandle
 ) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "CreateVertexBuffer", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "CreateVertexBuffer", 0, this, [&]() -> HRESULT {
     if (!ppVertexBuffer)
       return D3DERR_INVALIDCALL;
     *ppVertexBuffer = nullptr;
@@ -84,7 +84,7 @@ MTLD3D9Device::CreateIndexBuffer(
     UINT Length, DWORD Usage, D3DFORMAT Format, D3DPOOL Pool, IDirect3DIndexBuffer9 **ppIndexBuffer,
     HANDLE *pSharedHandle
 ) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "CreateIndexBuffer", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "CreateIndexBuffer", 0, this, [&]() -> HRESULT {
     if (!ppIndexBuffer)
       return D3DERR_INVALIDCALL;
     *ppIndexBuffer = nullptr;
@@ -106,7 +106,7 @@ MTLD3D9Device::CreateRenderTarget(
     UINT Width, UINT Height, D3DFORMAT Format, D3DMULTISAMPLE_TYPE MultiSample, DWORD MultisampleQuality,
     BOOL Lockable, IDirect3DSurface9 **ppSurface, HANDLE *pSharedHandle
 ) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "CreateRenderTarget", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "CreateRenderTarget", 0, this, [&]() -> HRESULT {
     return CreateRenderTargetEx(
         Width, Height, Format, MultiSample, MultisampleQuality, Lockable, ppSurface, pSharedHandle, 0
     );
@@ -118,7 +118,7 @@ MTLD3D9Device::CreateRenderTargetEx(
     UINT Width, UINT Height, D3DFORMAT Format, D3DMULTISAMPLE_TYPE MultiSample, DWORD MultisampleQuality,
     BOOL Lockable, IDirect3DSurface9 **ppSurface, HANDLE *pSharedHandle, DWORD Usage
 ) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "CreateRenderTargetEx", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "CreateRenderTargetEx", 0, this, [&]() -> HRESULT {
     if (!ppSurface)
       return D3DERR_INVALIDCALL;
     *ppSurface = nullptr;
@@ -139,7 +139,7 @@ MTLD3D9Device::CreateDepthStencilSurface(
     UINT Width, UINT Height, D3DFORMAT Format, D3DMULTISAMPLE_TYPE MultiSample, DWORD MultisampleQuality,
     BOOL Discard, IDirect3DSurface9 **ppSurface, HANDLE *pSharedHandle
 ) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "CreateDepthStencilSurface", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "CreateDepthStencilSurface", 0, this, [&]() -> HRESULT {
     return CreateDepthStencilSurfaceEx(
         Width, Height, Format, MultiSample, MultisampleQuality, Discard, ppSurface, pSharedHandle, 0
     );
@@ -151,7 +151,7 @@ MTLD3D9Device::CreateDepthStencilSurfaceEx(
     UINT Width, UINT Height, D3DFORMAT Format, D3DMULTISAMPLE_TYPE MultiSample, DWORD MultisampleQuality,
     BOOL Discard, IDirect3DSurface9 **ppSurface, HANDLE *pSharedHandle, DWORD Usage
 ) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "CreateDepthStencilSurfaceEx", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "CreateDepthStencilSurfaceEx", 0, this, [&]() -> HRESULT {
     if (!ppSurface)
       return D3DERR_INVALIDCALL;
     *ppSurface = nullptr;
@@ -175,7 +175,7 @@ HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::CreateOffscreenPlainSurface(
     UINT Width, UINT Height, D3DFORMAT Format, D3DPOOL Pool, IDirect3DSurface9 **ppSurface, HANDLE *pSharedHandle
 ) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "CreateOffscreenPlainSurface", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "CreateOffscreenPlainSurface", 0, this, [&]() -> HRESULT {
     return CreateOffscreenPlainSurfaceEx(Width, Height, Format, Pool, ppSurface, pSharedHandle, 0);
   });
 }
@@ -185,7 +185,7 @@ MTLD3D9Device::CreateOffscreenPlainSurfaceEx(
     UINT Width, UINT Height, D3DFORMAT Format, D3DPOOL Pool, IDirect3DSurface9 **ppSurface, HANDLE *pSharedHandle,
     DWORD Usage
 ) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "CreateOffscreenPlainSurfaceEx", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "CreateOffscreenPlainSurfaceEx", 0, this, [&]() -> HRESULT {
     if (!ppSurface)
       return D3DERR_INVALIDCALL;
     *ppSurface = nullptr;
@@ -202,7 +202,7 @@ MTLD3D9Device::CreateOffscreenPlainSurfaceEx(
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::CreateVertexDeclaration(const D3DVERTEXELEMENT9 *pVertexElements, IDirect3DVertexDeclaration9 **ppDecl) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "CreateVertexDeclaration", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "CreateVertexDeclaration", 0, this, [&]() -> HRESULT {
     if (!ppDecl || !pVertexElements)
       return D3DERR_INVALIDCALL;
     *ppDecl = nullptr;

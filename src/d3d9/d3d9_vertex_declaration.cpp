@@ -14,7 +14,7 @@ MTLD3D9VertexDeclaration::MTLD3D9VertexDeclaration(
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9VertexDeclaration::QueryInterface(REFIID riid, void **ppvObject) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DVertexDeclaration9", "QueryInterface", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DVertexDeclaration9", "QueryInterface", 0, this, [&]() -> HRESULT {
     if (!ppvObject)
       return E_POINTER;
     *ppvObject = nullptr;
@@ -28,7 +28,7 @@ MTLD3D9VertexDeclaration::QueryInterface(REFIID riid, void **ppvObject) {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9VertexDeclaration::GetDeclaration(D3DVERTEXELEMENT9 *pElement, UINT *pNumElements) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DVertexDeclaration9", "GetDeclaration", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DVertexDeclaration9", "GetDeclaration", 0, this, [&]() -> HRESULT {
     if (!pNumElements)
       return D3DERR_INVALIDCALL;
     *pNumElements = UINT(elements_.size() + 1);

@@ -50,7 +50,7 @@ MTLD3D9Device::setConstants(T *dst, size_t width, std::bitset<Registers> *mask, 
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::CreateVertexShader(const DWORD *pFunction, IDirect3DVertexShader9 **ppShader) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "CreateVertexShader", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "CreateVertexShader", 0, this, [&]() -> HRESULT {
     MTLD3D9VertexShader *shader = nullptr;
     HRESULT hr = CreateShader(this, next_shader_id_++, pFunction, false, &shader);
     if (ppShader)
@@ -61,7 +61,7 @@ MTLD3D9Device::CreateVertexShader(const DWORD *pFunction, IDirect3DVertexShader9
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::SetVertexShader(IDirect3DVertexShader9 *pShader) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "SetVertexShader", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "SetVertexShader", 0, this, [&]() -> HRESULT {
     writeState().vertex_shader = static_cast<MTLD3D9VertexShader *>(pShader);
     if (auto mask = recordMask())
       mask->vertex_shader = true;
@@ -71,7 +71,7 @@ MTLD3D9Device::SetVertexShader(IDirect3DVertexShader9 *pShader) {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::GetVertexShader(IDirect3DVertexShader9 **ppShader) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "GetVertexShader", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "GetVertexShader", 0, this, [&]() -> HRESULT {
     if (!ppShader)
       return D3DERR_INVALIDCALL;
     *ppShader = state_.vertex_shader.ptr() ? ref(state_.vertex_shader.ptr()) : nullptr;
@@ -81,7 +81,7 @@ MTLD3D9Device::GetVertexShader(IDirect3DVertexShader9 **ppShader) {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::SetVertexShaderConstantF(UINT StartRegister, const float *pConstantData, UINT Vector4fCount) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "SetVertexShaderConstantF", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "SetVertexShaderConstantF", 0, this, [&]() -> HRESULT {
     auto mask = recordMask();
     return setConstants(&writeState().vs_constants.f[0][0], 4, mask ? &mask->vs_constants.f : nullptr, StartRegister,
                         pConstantData, Vector4fCount);
@@ -90,14 +90,14 @@ MTLD3D9Device::SetVertexShaderConstantF(UINT StartRegister, const float *pConsta
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::GetVertexShaderConstantF(UINT StartRegister, float *pConstantData, UINT Vector4fCount) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "GetVertexShaderConstantF", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "GetVertexShaderConstantF", 0, this, [&]() -> HRESULT {
     return GetConstants(&state_.vs_constants.f[0][0], kD3D9VSFloatConstants, 4, StartRegister, pConstantData, Vector4fCount);
   });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::SetVertexShaderConstantI(UINT StartRegister, const int *pConstantData, UINT Vector4iCount) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "SetVertexShaderConstantI", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "SetVertexShaderConstantI", 0, this, [&]() -> HRESULT {
     auto mask = recordMask();
     return setConstants(&writeState().vs_constants.i[0][0], 4, mask ? &mask->vs_constants.i : nullptr, StartRegister,
                         reinterpret_cast<const int32_t *>(pConstantData), Vector4iCount);
@@ -106,7 +106,7 @@ MTLD3D9Device::SetVertexShaderConstantI(UINT StartRegister, const int *pConstant
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::GetVertexShaderConstantI(UINT StartRegister, int *pConstantData, UINT Vector4iCount) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "GetVertexShaderConstantI", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "GetVertexShaderConstantI", 0, this, [&]() -> HRESULT {
     return GetConstants(&state_.vs_constants.i[0][0], kD3D9ShaderIntConstants, 4, StartRegister,
                         reinterpret_cast<int32_t *>(pConstantData), Vector4iCount);
   });
@@ -114,7 +114,7 @@ MTLD3D9Device::GetVertexShaderConstantI(UINT StartRegister, int *pConstantData, 
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::SetVertexShaderConstantB(UINT StartRegister, const BOOL *pConstantData, UINT BoolCount) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "SetVertexShaderConstantB", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "SetVertexShaderConstantB", 0, this, [&]() -> HRESULT {
     auto mask = recordMask();
     return setConstants(writeState().vs_constants.b, 1, mask ? &mask->vs_constants.b : nullptr, StartRegister, pConstantData, BoolCount);
   });
@@ -122,14 +122,14 @@ MTLD3D9Device::SetVertexShaderConstantB(UINT StartRegister, const BOOL *pConstan
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::GetVertexShaderConstantB(UINT StartRegister, BOOL *pConstantData, UINT BoolCount) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "GetVertexShaderConstantB", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "GetVertexShaderConstantB", 0, this, [&]() -> HRESULT {
     return GetConstants(state_.vs_constants.b, kD3D9ShaderBoolConstants, 1, StartRegister, pConstantData, BoolCount);
   });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::CreatePixelShader(const DWORD *pFunction, IDirect3DPixelShader9 **ppShader) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "CreatePixelShader", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "CreatePixelShader", 0, this, [&]() -> HRESULT {
     MTLD3D9PixelShader *shader = nullptr;
     HRESULT hr = CreateShader(this, next_shader_id_++, pFunction, true, &shader);
     if (ppShader)
@@ -140,7 +140,7 @@ MTLD3D9Device::CreatePixelShader(const DWORD *pFunction, IDirect3DPixelShader9 *
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::SetPixelShader(IDirect3DPixelShader9 *pShader) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "SetPixelShader", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "SetPixelShader", 0, this, [&]() -> HRESULT {
     writeState().pixel_shader = static_cast<MTLD3D9PixelShader *>(pShader);
     if (auto mask = recordMask())
       mask->pixel_shader = true;
@@ -150,7 +150,7 @@ MTLD3D9Device::SetPixelShader(IDirect3DPixelShader9 *pShader) {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::GetPixelShader(IDirect3DPixelShader9 **ppShader) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "GetPixelShader", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "GetPixelShader", 0, this, [&]() -> HRESULT {
     if (!ppShader)
       return D3DERR_INVALIDCALL;
     *ppShader = state_.pixel_shader.ptr() ? ref(state_.pixel_shader.ptr()) : nullptr;
@@ -160,7 +160,7 @@ MTLD3D9Device::GetPixelShader(IDirect3DPixelShader9 **ppShader) {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::SetPixelShaderConstantF(UINT StartRegister, const float *pConstantData, UINT Vector4fCount) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "SetPixelShaderConstantF", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "SetPixelShaderConstantF", 0, this, [&]() -> HRESULT {
     auto mask = recordMask();
     return setConstants(&writeState().ps_constants.f[0][0], 4, mask ? &mask->ps_constants.f : nullptr, StartRegister,
                         pConstantData, Vector4fCount);
@@ -169,14 +169,14 @@ MTLD3D9Device::SetPixelShaderConstantF(UINT StartRegister, const float *pConstan
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::GetPixelShaderConstantF(UINT StartRegister, float *pConstantData, UINT Vector4fCount) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "GetPixelShaderConstantF", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "GetPixelShaderConstantF", 0, this, [&]() -> HRESULT {
     return GetConstants(&state_.ps_constants.f[0][0], kD3D9PSFloatConstants, 4, StartRegister, pConstantData, Vector4fCount);
   });
 }
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::SetPixelShaderConstantI(UINT StartRegister, const int *pConstantData, UINT Vector4iCount) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "SetPixelShaderConstantI", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "SetPixelShaderConstantI", 0, this, [&]() -> HRESULT {
     auto mask = recordMask();
     return setConstants(&writeState().ps_constants.i[0][0], 4, mask ? &mask->ps_constants.i : nullptr, StartRegister,
                         reinterpret_cast<const int32_t *>(pConstantData), Vector4iCount);
@@ -185,7 +185,7 @@ MTLD3D9Device::SetPixelShaderConstantI(UINT StartRegister, const int *pConstantD
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::GetPixelShaderConstantI(UINT StartRegister, int *pConstantData, UINT Vector4iCount) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "GetPixelShaderConstantI", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "GetPixelShaderConstantI", 0, this, [&]() -> HRESULT {
     return GetConstants(&state_.ps_constants.i[0][0], kD3D9ShaderIntConstants, 4, StartRegister,
                         reinterpret_cast<int32_t *>(pConstantData), Vector4iCount);
   });
@@ -193,7 +193,7 @@ MTLD3D9Device::GetPixelShaderConstantI(UINT StartRegister, int *pConstantData, U
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::SetPixelShaderConstantB(UINT StartRegister, const BOOL *pConstantData, UINT BoolCount) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "SetPixelShaderConstantB", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "SetPixelShaderConstantB", 0, this, [&]() -> HRESULT {
     auto mask = recordMask();
     return setConstants(writeState().ps_constants.b, 1, mask ? &mask->ps_constants.b : nullptr, StartRegister, pConstantData, BoolCount);
   });
@@ -201,7 +201,7 @@ MTLD3D9Device::SetPixelShaderConstantB(UINT StartRegister, const BOOL *pConstant
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::GetPixelShaderConstantB(UINT StartRegister, BOOL *pConstantData, UINT BoolCount) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "GetPixelShaderConstantB", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "GetPixelShaderConstantB", 0, this, [&]() -> HRESULT {
     return GetConstants(state_.ps_constants.b, kD3D9ShaderBoolConstants, 1, StartRegister, pConstantData, BoolCount);
   });
 }

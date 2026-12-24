@@ -12,7 +12,7 @@ MTLD3D9Volume::MTLD3D9Volume(
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Volume::QueryInterface(REFIID riid, void **ppvObject) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DVolume9", "QueryInterface", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DVolume9", "QueryInterface", 0, this, [&]() -> HRESULT {
     if (!ppvObject)
       return E_POINTER;
     *ppvObject = nullptr;
@@ -41,7 +41,7 @@ MTLD3D9Volume::desc() const {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Volume::GetDesc(D3DVOLUME_DESC *pDesc) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DVolume9", "GetDesc", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DVolume9", "GetDesc", 0, this, [&]() -> HRESULT {
     if (!pDesc)
       return D3DERR_INVALIDCALL;
     *pDesc = desc();
@@ -51,7 +51,7 @@ MTLD3D9Volume::GetDesc(D3DVOLUME_DESC *pDesc) {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Volume::LockBox(D3DLOCKED_BOX *pLockedVolume, const D3DBOX *pBox, DWORD Flags) {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DVolume9", "LockBox", Flags, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DVolume9", "LockBox", Flags, this, [&]() -> HRESULT {
     if (!pLockedVolume)
       return D3DERR_INVALIDCALL;
     return image_->lockBox(subresource_, pBox, Flags, *pLockedVolume);
@@ -60,7 +60,7 @@ MTLD3D9Volume::LockBox(D3DLOCKED_BOX *pLockedVolume, const D3DBOX *pBox, DWORD F
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Volume::UnlockBox() {
-  return D3D9Logged(&this->device_->trace(), "IDirect3DVolume9", "UnlockBox", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&this->device_->calls(), "IDirect3DVolume9", "UnlockBox", 0, this, [&]() -> HRESULT {
     return image_->unlock(subresource_);
   });
 }

@@ -49,7 +49,7 @@ MTLD3D9Device::draw(const D3D9DrawCall &call) {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::BeginScene() {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "BeginScene", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "BeginScene", 0, this, [&]() -> HRESULT {
     if (in_scene_)
       return D3DERR_INVALIDCALL;
     in_scene_ = true;
@@ -59,7 +59,7 @@ MTLD3D9Device::BeginScene() {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::EndScene() {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "EndScene", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "EndScene", 0, this, [&]() -> HRESULT {
     if (!in_scene_)
       return D3DERR_INVALIDCALL;
     in_scene_ = false;
@@ -69,7 +69,7 @@ MTLD3D9Device::EndScene() {
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::Clear(DWORD Count, const D3DRECT *pRects, DWORD Flags, D3DCOLOR Color, float Z, DWORD Stencil) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "Clear", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "Clear", 0, this, [&]() -> HRESULT {
     if (Count && !pRects)
       return D3DERR_INVALIDCALL;
     if ((Flags & (D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL)) && !depth_stencil_)
@@ -114,7 +114,7 @@ MTLD3D9Device::Clear(DWORD Count, const D3DRECT *pRects, DWORD Flags, D3DCOLOR C
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::DrawPrimitive(D3DPRIMITIVETYPE PrimitiveType, UINT StartVertex, UINT PrimitiveCount) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "DrawPrimitive", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "DrawPrimitive", 0, this, [&]() -> HRESULT {
     D3D9DrawCall call = {};
     call.type = PrimitiveType;
     call.primitive_count = PrimitiveCount;
@@ -128,7 +128,7 @@ MTLD3D9Device::DrawIndexedPrimitive(
     D3DPRIMITIVETYPE PrimitiveType, INT BaseVertexIndex, UINT MinVertexIndex, UINT NumVertices, UINT startIndex,
     UINT primCount
 ) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "DrawIndexedPrimitive", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "DrawIndexedPrimitive", 0, this, [&]() -> HRESULT {
     D3D9DrawCall call = {};
     call.type = PrimitiveType;
     call.primitive_count = primCount;
@@ -143,7 +143,7 @@ HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::DrawPrimitiveUP(
     D3DPRIMITIVETYPE PrimitiveType, UINT PrimitiveCount, const void *pVertexStreamZeroData, UINT VertexStreamZeroStride
 ) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "DrawPrimitiveUP", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "DrawPrimitiveUP", 0, this, [&]() -> HRESULT {
     if (!pVertexStreamZeroData || !VertexStreamZeroStride)
       return D3DERR_INVALIDCALL;
     D3D9DrawCall call = {};
@@ -166,7 +166,7 @@ MTLD3D9Device::DrawIndexedPrimitiveUP(
     D3DPRIMITIVETYPE PrimitiveType, UINT MinVertexIndex, UINT NumVertices, UINT PrimitiveCount, const void *pIndexData,
     D3DFORMAT IndexDataFormat, const void *pVertexStreamZeroData, UINT VertexStreamZeroStride
 ) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "DrawIndexedPrimitiveUP", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "DrawIndexedPrimitiveUP", 0, this, [&]() -> HRESULT {
     if (!pVertexStreamZeroData || !VertexStreamZeroStride || !pIndexData ||
         (IndexDataFormat != D3DFMT_INDEX16 && IndexDataFormat != D3DFMT_INDEX32))
       return D3DERR_INVALIDCALL;
@@ -193,7 +193,7 @@ MTLD3D9Device::ProcessVertices(
     UINT SrcStartIndex, UINT DestIndex, UINT VertexCount, IDirect3DVertexBuffer9 *pDestBuffer,
     IDirect3DVertexDeclaration9 *pVertexDecl, DWORD Flags
 ) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "ProcessVertices", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "ProcessVertices", 0, this, [&]() -> HRESULT {
     D3D9_STUB_LOG("IDirect3DDevice9::ProcessVertices");
     return D3DERR_INVALIDCALL;
   });
@@ -201,7 +201,7 @@ MTLD3D9Device::ProcessVertices(
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::DrawRectPatch(UINT Handle, const float *pNumSegs, const D3DRECTPATCH_INFO *pRectPatchInfo) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "DrawRectPatch", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "DrawRectPatch", 0, this, [&]() -> HRESULT {
     D3D9_STUB_LOG("IDirect3DDevice9::DrawRectPatch");
     return D3DERR_INVALIDCALL;
   });
@@ -209,7 +209,7 @@ MTLD3D9Device::DrawRectPatch(UINT Handle, const float *pNumSegs, const D3DRECTPA
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::DrawTriPatch(UINT Handle, const float *pNumSegs, const D3DTRIPATCH_INFO *pTriPatchInfo) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "DrawTriPatch", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "DrawTriPatch", 0, this, [&]() -> HRESULT {
     D3D9_STUB_LOG("IDirect3DDevice9::DrawTriPatch");
     return D3DERR_INVALIDCALL;
   });
@@ -217,7 +217,7 @@ MTLD3D9Device::DrawTriPatch(UINT Handle, const float *pNumSegs, const D3DTRIPATC
 
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::DeletePatch(UINT Handle) {
-  return D3D9Logged(&trace_, "IDirect3DDevice9", "DeletePatch", 0, this, [&]() -> HRESULT {
+  return D3D9Method(&calls_, "IDirect3DDevice9", "DeletePatch", 0, this, [&]() -> HRESULT {
     D3D9_STUB_LOG("IDirect3DDevice9::DeletePatch");
     return D3DERR_INVALIDCALL;
   });
