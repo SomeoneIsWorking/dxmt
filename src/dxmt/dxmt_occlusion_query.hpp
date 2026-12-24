@@ -28,7 +28,15 @@ public:
       return false;
     }
     previous_offset = offset;
+    if (~offset)
+      last_counted_offset = offset;
     return true;
+  }
+
+  // the offset the current pass counted into last
+  uint64_t
+  getLastCountedOffset() const {
+    return last_counted_offset;
   }
 
   uint64_t
@@ -77,6 +85,7 @@ private:
   bool current_data_is_dirty = false;
   uint64_t previous_offset = ~0uLL;
   uint64_t next_offset = 0;
+  uint64_t last_counted_offset = 0;
 };
 
 class VisibilityResultQuery {
@@ -164,6 +173,8 @@ public:
       seq_id(seq_id),
       num_results(num_results),
       queries(queries) {
+        if (!num_results)
+          return;
         visibility_result_heap_info.options = WMTResourceHazardTrackingModeUntracked;
         visibility_result_heap_info.memory.set(nullptr);
 #ifdef __i386__
@@ -187,7 +198,7 @@ public:
   uint64_t seq_id;
   uint64_t num_results;
   std::vector<Rc<VisibilityResultQuery>> queries;
-  WMTBufferInfo visibility_result_heap_info;
+  WMTBufferInfo visibility_result_heap_info = {};
   WMT::Reference<WMT::Buffer> visibility_result_heap;
 };
 

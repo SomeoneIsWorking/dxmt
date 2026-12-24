@@ -780,7 +780,8 @@ public:
   void
   $$setEncodingContext(uint64_t seq_id, uint64_t frame_id);
 
-  void bumpVisibilityResultOffset();
+  // Called before each draw. Queries count the draw's pixels unless `counted` is false.
+  void bumpVisibilityResultOffset(bool counted = true);
   void beginVisibilityResultQuery(Rc<VisibilityResultQuery> &&query);
   void endVisibilityResultQuery(Rc<VisibilityResultQuery> &&query);
   void

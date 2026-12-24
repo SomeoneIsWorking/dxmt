@@ -706,6 +706,8 @@ ArgumentEncodingContext::endPass() {
 
   if (encoder_current->id != ~0ull) {
     if (encoder_current->type == EncoderType::Render) {
+      // the pass may be merged with the next one, whose draws must not go on counting
+      bumpVisibilityResultOffset(false);
       vro_state_.endEncoder();
       auto render_encoder = static_cast<RenderEncoderData *>(encoder_current);
 
@@ -757,17 +759,23 @@ ArgumentEncodingContext::endVisibilityResultQuery(Rc<VisibilityResultQuery> &&qu
   active_visibility_query_count_--;
 }
 void
-ArgumentEncodingContext::bumpVisibilityResultOffset() {
+ArgumentEncodingContext::bumpVisibilityResultOffset(bool counted) {
   auto render_encoder = currentRenderEncoder();
-  render_encoder->use_visibility_result = render_encoder->use_visibility_result || bool(active_visibility_query_count_);
+  bool counting = counted && active_visibility_query_count_;
+  render_encoder->use_visibility_result = render_encoder->use_visibility_result || counting;
+
+  // a pass may not return to an offset it has left, so counting resumes at the next one
+  if (!counted)
+    vro_state_.getNextReadOffset();
 
   uint64_t offset;
-  if (vro_state_.tryGetNextWriteOffset(active_visibility_query_count_, offset)) {
+  if (vro_state_.tryGetNextWriteOffset(counting, offset)) {
     auto &cmd = encodeRenderCommand<wmtcmd_render_setvisibilitymode>();
     cmd.type = WMTRenderCommandSetVisibilityMode;
     if (~offset == 0) {
       cmd.mode = WMTVisibilityResultModeDisabled;
-      cmd.offset = 0;
+      // Metal clears the result at this offset, so it can't be one another pass counted into
+      cmd.offset = vro_state_.getLastCountedOffset() << 3;
     } else {
       cmd.mode = WMTVisibilityResultModeCounting;
       cmd.offset = offset << 3;
@@ -896,7 +904,8 @@ ArgumentEncodingContext::flushCommands(WMT::CommandBuffer cmdbuf, uint64_t seqId
 
   QueryReadbacks readbacks{};
 
-  if (auto count = vro_state_.reset()) {
+  // a query that ends in a chunk without counted draws still needs its result issued
+  if (auto count = vro_state_.reset(); count || !pending_queries_.empty()) {
     readbacks.visibility = std::make_unique<VisibilityResultReadback>(
         device_, seqId, count, pending_queries_
     );

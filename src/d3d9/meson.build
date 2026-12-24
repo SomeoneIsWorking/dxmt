@@ -18,6 +18,7 @@ d3d9_core_src = [
   'd3d9_format.cpp',
   'd3d9_buffer.cpp',
   'd3d9_vertex_declaration.cpp',
+  'd3d9_query.cpp',
   'd3d9_state.cpp',
   'd3d9_state_defaults.cpp',
   'd3d9_state_block.cpp',

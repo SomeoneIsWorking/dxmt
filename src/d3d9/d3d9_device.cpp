@@ -1,4 +1,5 @@
 #include "d3d9_device.hpp"
+#include "d3d9_query.hpp"
 #include "dxmt_context.hpp"
 #include <algorithm>
 #include <cstring>
@@ -334,10 +335,14 @@ MTLD3D9Device::GetGammaRamp(UINT iSwapChain, D3DGAMMARAMP *pRamp) {
 HRESULT STDMETHODCALLTYPE
 MTLD3D9Device::CreateQuery(D3DQUERYTYPE Type, IDirect3DQuery9 **ppQuery) {
   return D3D9Method(&calls_, "IDirect3DDevice9", "CreateQuery", 0, this, [&]() -> HRESULT {
-    D3D9_STUB_LOG("IDirect3DDevice9::CreateQuery");
     if (ppQuery)
       *ppQuery = nullptr;
-    return D3DERR_NOTAVAILABLE;
+    if (!MTLD3D9Query::supported(Type))
+      return D3DERR_NOTAVAILABLE;
+    // without a pointer it only asks whether the type exists
+    if (ppQuery)
+      *ppQuery = ref(new MTLD3D9Query(this, Type));
+    return D3D_OK;
   });
 }
 

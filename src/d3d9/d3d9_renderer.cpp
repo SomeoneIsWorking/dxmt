@@ -909,6 +909,7 @@ D3D9Renderer::draw(const D3D9State &state, const D3D9DrawTargets &targets, const
       settex.index = uint8_t(i);
     }
 
+    ctx.bumpVisibilityResultOffset(true);
     if (indexed) {
       WMT::Buffer index_buffer = index.staging;
       uint64_t index_offset = index.offset;
@@ -1018,6 +1019,8 @@ D3D9Renderer::fillRects(
       setc.offset = offset;
       setc.index = 0;
     }
+    // not the app's own draw: no query counts it
+    ctx.bumpVisibilityResultOffset(false);
     auto &draw = ctx.encodeRenderCommand<wmtcmd_render_draw>();
     draw.type = WMTRenderCommandDraw;
     draw.primitive_type = WMTPrimitiveTypeTriangle;
@@ -1085,6 +1088,8 @@ D3D9Renderer::blit(MTLD3D9Surface *src, const RECT &src_rect, MTLD3D9Surface *ds
     settex.type = WMTRenderCommandSetFragmentTexture;
     settex.texture = tex.texture;
     settex.index = 0;
+    // not the app's own draw: no query counts it
+    ctx.bumpVisibilityResultOffset(false);
     auto &draw = ctx.encodeRenderCommand<wmtcmd_render_draw>();
     draw.type = WMTRenderCommandDraw;
     draw.primitive_type = WMTPrimitiveTypeTriangle;
