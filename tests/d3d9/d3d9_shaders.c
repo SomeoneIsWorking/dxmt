@@ -139,6 +139,22 @@ draw_tile_tl(int tx, int ty, DWORD color) {
   check(IDirect3DDevice9_DrawPrimitiveUP(device, D3DPT_TRIANGLESTRIP, 2, quad, sizeof(quad[0])), "DrawPrimitiveUP");
 }
 
+/* The right half of tile (tx, ty) with a second texture coordinate of (0.25, 0.75) throughout. */
+static void
+draw_half_tile_two_coords(int tx, int ty) {
+  const D3DVIEWPORT9 full = {0, 0, SIZE, SIZE, 0.0f, 1.0f};
+  float x0 = tx * TILE + TILE / 2, y0 = ty * TILE, x1 = x0 + TILE / 2, y1 = y0 + TILE;
+  const float quad[4][8] = {
+      {x0, y0, 0.5f, 1.0f, 0.0f, 0.0f, 0.25f, 0.75f},
+      {x1, y0, 0.5f, 1.0f, 1.0f, 0.0f, 0.25f, 0.75f},
+      {x0, y1, 0.5f, 1.0f, 0.0f, 1.0f, 0.25f, 0.75f},
+      {x1, y1, 0.5f, 1.0f, 1.0f, 1.0f, 0.25f, 0.75f},
+  };
+  IDirect3DDevice9_SetViewport(device, &full);
+  IDirect3DDevice9_SetFVF(device, D3DFVF_XYZRHW | D3DFVF_TEX2);
+  check(IDirect3DDevice9_DrawPrimitiveUP(device, D3DPT_TRIANGLESTRIP, 2, quad, sizeof(quad[0])), "DrawPrimitiveUP");
+}
+
 static IDirect3DTexture9 *
 make_texture(UINT w, UINT h, const DWORD *texels) {
   IDirect3DTexture9 *texture = NULL;
@@ -345,6 +361,15 @@ main(void) {
                                  "mov oC0, r0\n"));
   draw_tile_tl(1, 1, 0xff0000ff);
 
+  /* its right half: a shader reading the second coordinate while stage 1 is disabled */
+  use_shaders(NULL, pixel_shader("ps_2_0\n"
+                                 "def c0, 0, 0, 0, 1\n"
+                                 "dcl t1.xy\n"
+                                 "mov r0, c0\n"
+                                 "mov r0.xy, t1\n"
+                                 "mov oC0, r0\n"));
+  draw_half_tile_two_coords(1, 1);
+
   /* (2,1) a relative constant: c1[a0.x] with a0.x = 2 reads c3 */
   {
     const float black[4] = {0, 0, 0, 1}, magenta[4] = {1, 0, 1, 1};
@@ -490,7 +515,8 @@ main(void) {
         {"ps3.0 rep and if", 2 * TILE + 32, 32, 0x00ffff, 0},
         {"ps1.1 tex _x2", 3 * TILE + 32, 32, 0xff0000, 1},
         {"vs into ff ps", 32, TILE + 32, 0x00ff00, 0},
-        {"ff vs into ps", TILE + 32, TILE + 32, 0xff0000, 0},
+        {"ff vs into ps", TILE + 16, TILE + 32, 0xff0000, 0},
+        {"ff vs second coord", TILE + 48, TILE + 32, 0x40bf00, 1},
         {"relative constant", 2 * TILE + 32, TILE + 32, 0xff00ff, 0},
         {"texkill drop", 3 * TILE + 16, TILE + 32, CLEAR_COLOR & 0xffffff, 0},
         {"texkill keep", 3 * TILE + 48, TILE + 32, 0xffffff, 0},

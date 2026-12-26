@@ -30,11 +30,16 @@ struct D3D9FFStage {
   uint8_t alpha_op;
   uint8_t alpha_arg[3];
   uint8_t result_temp; // D3DTSS_RESULTARG is D3DTA_TEMP
-  uint8_t coord_index;
-  uint8_t coord_gen;        // D3DTSS_TCI_* >> 16
-  uint8_t transform_flags;  // D3DTSS_TEXTURETRANSFORMFLAGS
-  uint8_t coord_components; // of the texture coordinate input, 1-4
-  D3D9SamplerKey sampler;   // texture None when the stage doesn't sample
+  D3D9SamplerKey sampler; // texture None when the stage doesn't sample
+};
+
+// Texture coordinate n of the vertex stage, for the fixed-function stage n or a pixel shader's.
+struct D3D9FFCoord {
+  uint8_t written;
+  uint8_t index;           // the vertex's set, from D3DTSS_TEXCOORDINDEX
+  uint8_t gen;             // D3DTSS_TCI_* >> 16
+  uint8_t transform_flags; // D3DTSS_TEXTURETRANSFORMFLAGS
+  uint8_t components;      // of the vertex's set, 1-4
 };
 
 // Compared and hashed as bytes, so it is always built from a zeroed value.
@@ -66,6 +71,7 @@ struct D3D9FFKey {
   uint8_t alpha_func; // D3DCMPFUNC, 0 when the alpha test is off
   uint8_t stage_count;
   D3D9FFStage stages[kD3D9FFStageCount];
+  D3D9FFCoord coords[kD3D9FFStageCount];
 
   bool
   operator==(const D3D9FFKey &other) const {

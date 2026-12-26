@@ -80,8 +80,8 @@ WriteInterface(std::string &s, const D3D9FFKey &key, bool vertex) {
   s += "  float4 position [[position]];\n";
   s += std::string("  float4 diffuse [[user(diffuse)]]") + flat + ";\n";
   s += std::string("  float4 specular [[user(specular)]]") + flat + ";\n";
-  for (uint32_t i = 0; i < key.stage_count; i++) {
-    if (StageSamples(key.stages[i]))
+  for (uint32_t i = 0; i < kD3D9FFStageCount; i++) {
+    if (key.coords[i].written)
       s += "  float4 tc" + Num(i) + " [[user(tc" + Num(i) + ")]];\n";
   }
   s += "  float fog [[user(fog)]];\n";
@@ -222,13 +222,13 @@ WriteVertexShader(std::string &s, const D3D9FFKey &key) {
          std::string(key.psize.type != D3DDECLTYPE_UNUSED ? Fetch(key.psize, "") + ".x" : "c.point_size.x") +
          ", max(c.point_size.y, 1.0), max(c.point_size.z, 1.0));\n";
 
-  for (uint32_t i = 0; i < key.stage_count; i++) {
-    auto &stage = key.stages[i];
-    if (!StageSamples(stage))
+  for (uint32_t i = 0; i < kD3D9FFStageCount; i++) {
+    auto &coord = key.coords[i];
+    if (!coord.written)
       continue;
     std::string tc = "out.tc" + Num(i);
-    uint32_t components = stage.coord_components;
-    switch (stage.coord_gen << 16) {
+    uint32_t components = coord.components;
+    switch (coord.gen << 16) {
     case D3DTSS_TCI_CAMERASPACENORMAL:
       s += "  " + tc + " = float4(normal, 1);\n";
       components = 3;
@@ -250,10 +250,10 @@ WriteVertexShader(std::string &s, const D3D9FFKey &key) {
       components = 2;
       break;
     default:
-      s += "  " + tc + " = " + Fetch(key.texcoord[stage.coord_index & 7], "float4(0, 0, 0, 1)") + ";\n";
+      s += "  " + tc + " = " + Fetch(key.texcoord[coord.index], "float4(0, 0, 0, 1)") + ";\n";
       break;
     }
-    uint32_t count = stage.transform_flags & ~D3DTTFF_PROJECTED;
+    uint32_t count = coord.transform_flags & ~D3DTTFF_PROJECTED;
     if (count != D3DTTFF_DISABLE && !key.pretransformed) {
       // The component after the last one the input has reads 1, the rest 0, so a 2D
       // coordinate picks up the matrix's third row as its translation.
@@ -380,8 +380,9 @@ WritePixelShader(std::string &s, const D3D9FFKey &key) {
     if (StageSamples(stage)) {
       s += "  " + D3D9SamplerDeclaration("smp" + Num(i), stage.sampler) + "\n";
       std::string tc = "in.tc" + Num(i);
-      bool projected = stage.transform_flags & D3DTTFF_PROJECTED;
-      uint32_t count = stage.transform_flags & ~D3DTTFF_PROJECTED;
+      uint32_t transform_flags = key.coords[i].transform_flags;
+      bool projected = transform_flags & D3DTTFF_PROJECTED;
+      uint32_t count = transform_flags & ~D3DTTFF_PROJECTED;
       if (projected && count >= 2)
         tc = "(" + tc + " / " + tc + "[" + Num(count - 1) + "])";
       std::string coord = stage.sampler.texture == D3D9TextureKind::Tex2D ? tc + ".xy" : tc + ".xyz";
@@ -434,8 +435,8 @@ D3D9FFVertexOutputs(const D3D9FFKey &key) {
   s.set(D3DDECLUSAGE_COLOR, 0);
   s.set(D3DDECLUSAGE_COLOR, 1);
   s.set(D3DDECLUSAGE_FOG, 0);
-  for (uint32_t i = 0; i < key.stage_count; i++) {
-    if (StageSamples(key.stages[i]))
+  for (uint32_t i = 0; i < kD3D9FFStageCount; i++) {
+    if (key.coords[i].written)
       s.set(D3DDECLUSAGE_TEXCOORD, i);
   }
   return s;

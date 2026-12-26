@@ -377,6 +377,25 @@ D3D9Renderer::buildKey(
   if (rs[D3DRS_ALPHATESTENABLE])
     key.alpha_func = uint8_t(rs[D3DRS_ALPHAFUNC]);
 
+  auto write_coord = [&](uint32_t n) {
+    auto &tss = state.texture_stage_states[n];
+    DWORD tci = tss[D3DTSS_TEXCOORDINDEX];
+    auto &coord = key.coords[n];
+    coord.written = 1;
+    coord.index = uint8_t(tci & 7);
+    coord.gen = uint8_t(tci >> 16);
+    coord.transform_flags = uint8_t(tss[D3DTSS_TEXTURETRANSFORMFLAGS]);
+    coord.components = ComponentCount(key.texcoord[coord.index].type);
+  };
+  // A pixel shader reads coordinates whatever the fixed-function stages do with theirs.
+  if (state.pixel_shader && !state.vertex_shader) {
+    for (uint32_t n = 0; n < kD3D9FFStageCount; n++) {
+      DWORD tci = state.texture_stage_states[n][D3DTSS_TEXCOORDINDEX];
+      if ((tci >> 16) || key.texcoord[tci & 7].type != D3DDECLTYPE_UNUSED)
+        write_coord(n);
+    }
+  }
+
   // A stage that reads D3DTA_TEXTURE in its color arguments without a texture bound ends the
   // chain, as on hardware: an untextured draw left on the default MODULATE shows its diffuse.
   for (uint32_t i = 0; i < kD3D9FFStageCount; i++) {
@@ -414,11 +433,7 @@ D3D9Renderer::buildKey(
 
     if (reads_texture && texture_usable) {
       stage.sampler = D3D9MakeSamplerKey(*texture->image(), state.sampler_states[i]);
-      DWORD tci = tss[D3DTSS_TEXCOORDINDEX];
-      stage.coord_index = uint8_t(tci & 7);
-      stage.coord_gen = uint8_t(tci >> 16);
-      stage.transform_flags = uint8_t(tss[D3DTSS_TEXTURETRANSFORMFLAGS]);
-      stage.coord_components = ComponentCount(key.texcoord[stage.coord_index].type);
+      write_coord(i);
     }
     key.stage_count = uint8_t(i + 1);
   }
