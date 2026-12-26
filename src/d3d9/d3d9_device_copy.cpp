@@ -102,6 +102,7 @@ MTLD3D9Device::UpdateSurface(
     RECT dst_rect = {at.x, at.y, at.x + (src_rect.right - src_rect.left), at.y + (src_rect.bottom - src_rect.top)};
     if (!RectInside(src_rect, src->width(), src->height()) || !RectInside(dst_rect, dst->width(), dst->height()))
       return D3DERR_INVALIDCALL;
+    call_log_.copy("UpdateSurface", src, src_rect, dst, dst_rect);
     return copyRect(src, src_rect, dst, at);
   });
 }
@@ -195,7 +196,9 @@ MTLD3D9Device::GetRenderTargetData(IDirect3DSurface9 *pRenderTarget, IDirect3DSu
         src->image()->desc().format != dst->image()->desc().format)
       return D3DERR_INVALIDCALL;
 
-    return copyRect(src, src->image()->bounds(src->subresource()), dst, {0, 0});
+    RECT whole = src->image()->bounds(src->subresource());
+    call_log_.copy("GetRenderTargetData", src, whole, dst, whole);
+    return copyRect(src, whole, dst, {0, 0});
   });
 }
 
@@ -227,6 +230,7 @@ MTLD3D9Device::StretchRect(
       return D3DERR_INVALIDCALL;
     }
 
+    call_log_.copy("StretchRect", src, src_rect, dst, dst_rect);
     uint32_t w = src_rect.right - src_rect.left, h = src_rect.bottom - src_rect.top;
     bool same_size = LONG(w) == dst_rect.right - dst_rect.left && LONG(h) == dst_rect.bottom - dst_rect.top;
     if (same_size && src->texture()->pixelFormat() == dst->texture()->pixelFormat())

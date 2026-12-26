@@ -40,6 +40,7 @@ MTLD3D9Device::draw(const D3D9DrawCall &call) {
   if (!call.primitive_count)
     return D3D_OK;
   HRESULT hr = renderer_->draw(state_, drawTargets(), call);
+  call_log_.draw(state_, drawTargets(), call, hr);
   if (FAILED(hr))
     return hr;
   auto &rs = state_.render_states;
@@ -107,6 +108,7 @@ MTLD3D9Device::Clear(DWORD Count, const D3DRECT *pRects, DWORD Flags, D3DCOLOR C
       add(area);
     }
     renderer_->fillRects(&state_, drawTargets(), rects, Flags, Color, Z, Stencil);
+    call_log_.clear(drawTargets(), rects, Flags, Color);
     targetsWritten(Flags & D3DCLEAR_TARGET, Flags & (D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL));
     return D3D_OK;
   });

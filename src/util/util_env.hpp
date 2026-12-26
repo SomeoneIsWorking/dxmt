@@ -86,4 +86,11 @@ bool createDirectory(const std::string &path);
 
 std::string getUnixPath(const std::string &path);
 
+#ifdef _WIN32
+/**
+ * \brief The DOS path Wine gives a host path, for CreateFileW; empty if it has none
+ */
+std::wstring getDosPath(const std::string &unix_path);
+#endif
+
 } // namespace dxmt::env

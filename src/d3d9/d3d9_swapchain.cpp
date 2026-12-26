@@ -116,6 +116,7 @@ MTLD3D9SwapChain::Present(
     });
     stream.commit();
     device_->trace().present();
+    device_->callLog().present();
     {
       D3D9Trace::Step step(device_->trace(), "present", "frame latency wait");
       queue.PresentBoundary();

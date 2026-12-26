@@ -33,6 +33,7 @@ d3d9_core_src = [
   'd3d9_display.cpp',
   'd3d9_legacy_bridge.cpp',
   'd3d9_trace.cpp',
+  'd3d9_call_log.cpp',
 ]
 
 d3d9_ld_args      = ['-L' + windows_native_install_dir] # a nice trick to force relink

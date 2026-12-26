@@ -313,8 +313,11 @@ D3D9Image::unlock(uint32_t index) {
   sub.locked = false;
   held_.end(device_->trace(), "image", "app writing into a lock");
   auto &b = sub.lock_box;
-  if (!sub.lock_readonly && b.Right > b.Left && b.Back > b.Front)
-    uploadBox(index, b, sub.data.data() + byteOffset(sub.pitch, sub.slice_pitch, b), sub.pitch, sub.slice_pitch);
+  if (!sub.lock_readonly && b.Right > b.Left && b.Back > b.Front) {
+    auto rows = sub.data.data() + byteOffset(sub.pitch, sub.slice_pitch, b);
+    device_->callLog().upload(*this, index, b, rows, sub.pitch);
+    uploadBox(index, b, rows, sub.pitch, sub.slice_pitch);
+  }
   return D3D_OK;
 }
 

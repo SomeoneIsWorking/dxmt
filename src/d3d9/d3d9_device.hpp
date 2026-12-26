@@ -3,6 +3,7 @@
 #include "com/com_object.hpp"
 #include "com/com_pointer.hpp"
 #include "d3d9_buffer.hpp"
+#include "d3d9_call_log.hpp"
 #include "d3d9_calls.hpp"
 #include "d3d9_command_stream.hpp"
 #include "d3d9_display.hpp"
@@ -63,6 +64,11 @@ public:
   D3D9Trace &
   trace() {
     return trace_;
+  }
+
+  D3D9CallLog &
+  callLog() {
+    return call_log_;
   }
 
   D3D9Calls &
@@ -367,6 +373,7 @@ private:
   D3D9Display display_;
   D3D9Trace trace_;
   D3D9Calls calls_;
+  D3D9CallLog call_log_;
 
   Com<MTLD3D9SwapChain, false> swapchain_;
   Com<MTLD3D9Surface, false> render_target_;

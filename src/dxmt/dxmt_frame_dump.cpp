@@ -65,21 +65,6 @@ toRgb(WMTPixelFormat format, const uint8_t *p, uint8_t *rgb) {
   }
 }
 
-// DXMT_FRAME_DUMP is a host path; Wine names it as a DOS path for CreateFileW.
-std::wstring
-dosPath(const std::string &unix_path) {
-  using dos_name_fn = WCHAR *(CDECL *)(const char *);
-  auto fn = reinterpret_cast<dos_name_fn>(GetProcAddress(GetModuleHandleA("kernel32.dll"), "wine_get_dos_file_name"));
-  if (!fn)
-    return {};
-  WCHAR *name = fn(unix_path.c_str());
-  if (!name)
-    return {};
-  std::wstring result(name);
-  HeapFree(GetProcessHeap(), 0, name);
-  return result;
-}
-
 } // namespace
 
 FrameDump::FrameDump() {
@@ -188,7 +173,7 @@ FrameDump::write(const Pending &pending) {
   }
 
   auto t1 = clock::now();
-  HANDLE file = CreateFileW(dosPath(path).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+  HANDLE file = CreateFileW(env::getDosPath(path).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
   if (file == INVALID_HANDLE_VALUE) {
     Logger::info(str::format("dxmt frame-dump: can't create ", path, ", error ", GetLastError()));
     return;

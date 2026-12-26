@@ -113,6 +113,7 @@ The following environment variables can be used for **debugging** purposes.
 - `DXMT_CAPTURE_EXECUTABLE="the executable name without extension"` Must be set to enable Metal frame capture. Press F10 to generate a capture. The captured result will be stored in the same directory as the executable.
 - `DXMT_CAPTURE_FRAME=n` Automatically capture n-th frame. Useful for debugging a replay.
 - `DXMT_LOG_LEVEL=none|error|warn|info|debug` Controls message logging.
+- `DXMT_CALL_LOG=/some/directory` Writes every Direct3D 9 draw, clear, copy and texture upload in order, a text file for each 60 frames; `DXMT_CALL_LOG_IMAGES=1` keeps the uploaded pixels beside them.
 - `DXMT_LOG_PATH=/some/directory` Changes path where log files are stored. Set to `none` to disable log file creation entirely, without disabling logging.
 - `DXMT_SHADER_CACHE=0`: Disables the internal shader cache.
 - `DXMT_SHADER_CACHE_PATH=/some/absolute/darwin/directory`: Path to internal shader cache files. Default to `$(getconf DARWIN_USER_CACHE_DIR)/dxmt/<executable name with extension>`.
