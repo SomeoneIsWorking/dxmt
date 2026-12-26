@@ -63,7 +63,14 @@ VerticesOf(const D3D9DrawCall &call) {
   }
 }
 
-// The box, first color and texture box of a draw's vertices, where its FVF says where they are.
+// The size of one set of texture coordinates in a vertex of this FVF.
+UINT
+TexcoordBytes(DWORD fvf, UINT set) {
+  static constexpr UINT kFloats[] = {2, 3, 4, 1};
+  return kFloats[(fvf >> (16 + set * 2)) & 3] * sizeof(float);
+}
+
+// The box, first color and texture boxes of a draw's vertices, where its FVF says where they are.
 void
 AppendVertices(std::string &text, const D3D9State &state, const D3D9DrawCall &call) {
   const uint8_t *data = static_cast<const uint8_t *>(call.up_vertices);
@@ -79,19 +86,21 @@ AppendVertices(std::string &text, const D3D9State &state, const D3D9DrawCall &ca
   UINT color = transformed ? 16 : 12;
   color += (state.fvf & D3DFVF_NORMAL) ? 12 : 0;
   UINT uv = color + ((state.fvf & D3DFVF_DIFFUSE) ? 4 : 0) + ((state.fvf & D3DFVF_SPECULAR) ? 4 : 0);
-  bool textured = (state.fvf & D3DFVF_TEXCOUNT_MASK) != 0;
-  Bounds at, sampled;
+  UINT sets = std::min<UINT>((state.fvf & D3DFVF_TEXCOUNT_MASK) >> D3DFVF_TEXCOUNT_SHIFT, 8);
+  Bounds at, sampled[8];
   for (UINT i = 0; i < VerticesOf(call); i++) {
     auto vertex = data + size_t(i) * stride;
     at.add(reinterpret_cast<const float *>(vertex));
-    if (textured)
-      sampled.add(reinterpret_cast<const float *>(vertex + uv));
+    for (UINT set = 0, offset = uv; set < sets; offset += TexcoordBytes(state.fvf, set++))
+      sampled[set].add(reinterpret_cast<const float *>(vertex + offset));
   }
   Append(text, " at=%.1f,%.1f,%.1f,%.1f", at.left, at.top, at.right, at.bottom);
   if (state.fvf & D3DFVF_DIFFUSE)
     Append(text, " color=%08x", *reinterpret_cast<const uint32_t *>(data + color));
-  if (textured)
-    Append(text, " uv=%.4f,%.4f,%.4f,%.4f", sampled.left, sampled.top, sampled.right, sampled.bottom);
+  for (UINT set = 0; set < sets; set++) {
+    auto &box = sampled[set];
+    Append(text, " uv%u=%.4f,%.4f,%.4f,%.4f", set, box.left, box.top, box.right, box.bottom);
+  }
 }
 
 bool
@@ -125,8 +134,11 @@ D3D9CallLog::draw(const D3D9State &state, const D3D9DrawTargets &targets, const 
   auto &rs = state.render_states;
   Append(text_, "draw %d x%u", int(call.type), call.primitive_count);
   AppendImage(text_, "to", targets.color->image().ptr(), targets.color->subresource());
-  auto texture = state.textures[0].get();
-  AppendImage(text_, "tex", texture ? texture->image().ptr() : nullptr, 0);
+  for (uint32_t n = 0; n < 8; n++) {
+    auto texture = state.textures[n].get();
+    if (n == 0 || texture)
+      AppendImage(text_, str::format("tex", n).c_str(), texture ? texture->image().ptr() : nullptr, 0);
+  }
   AppendVertices(text_, state, call);
   auto &ts = state.texture_stage_states[0];
   Append(
@@ -142,12 +154,31 @@ D3D9CallLog::draw(const D3D9State &state, const D3D9DrawTargets &targets, const 
   Append(text_, " view=%lu,%lu,%lu,%lu", vp.X, vp.Y, vp.Width, vp.Height);
   if (rs[D3DRS_SCISSORTESTENABLE])
     AppendRect(text_, "scissor", state.scissor);
-  Append(
-      text_, " fvf=%lx%s%s", state.fvf, state.vertex_shader ? " vs" : "", state.pixel_shader ? " ps" : ""
-  );
+  Append(text_, " fvf=%lx", state.fvf);
+  shader("vs", state.vertex_shader.ptr(), state.vs_constants);
+  shader("ps", state.pixel_shader.ptr(), state.ps_constants);
   if (FAILED(hr))
     Append(text_, " failed=%08lx", hr);
   text_ += '\n';
+}
+
+template <typename Shader, typename Constants>
+void
+D3D9CallLog::shader(const char *stage, Shader *shader, const Constants &constants) {
+  if (!shader)
+    return;
+  Append(text_, " %s=%llu", stage, static_cast<unsigned long long>(shader->id()));
+  for (uint32_t n = 0; n < kLoggedConstants; n++) {
+    auto &c = constants.f[n];
+    Append(text_, "%s%g,%g,%g,%g", n ? "/" : ":", c[0], c[1], c[2], c[3]);
+  }
+  if (!images_ || !shaders_.insert(shader->id()).second)
+    return;
+  UINT size = 0;
+  shader->GetFunction(nullptr, &size);
+  std::vector<uint8_t> tokens(size);
+  shader->GetFunction(tokens.data(), &size);
+  WriteFileAt(str::format(folder_, "/shader-", GetCurrentProcessId(), "-", shader->id(), ".bin"), tokens.data(), size);
 }
 
 void

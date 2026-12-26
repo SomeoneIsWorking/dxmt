@@ -4,6 +4,7 @@
 #include "d3d9_state.hpp"
 #include "d3d9_surface.hpp"
 #include <cstdint>
+#include <set>
 #include <string>
 #include <windows.h>
 
@@ -13,7 +14,8 @@ namespace dxmt {
  * Every draw, clear, copy and texture upload in order, with DXMT_CALL_LOG=<folder>: one text file
  * per second or so of frames, <folder>/calls-<pid>-<first frame>.txt. Frames are numbered as
  * DXMT_FRAME_DUMP numbers them where the program has one device. With DXMT_CALL_LOG_IMAGES=1 the
- * uploaded pixels are kept beside it as image-<frame>-<n>.raw in their D3D9 layout.
+ * uploaded pixels are kept beside it as image-<frame>-<n>.raw in their D3D9 layout, and each
+ * shader drawn with as shader-<pid>-<id>.bin, its D3D9 tokens.
  */
 class D3D9CallLog {
 public:
@@ -32,8 +34,12 @@ public:
   void present();
 
 private:
+  template <typename Shader, typename Constants>
+  void shader(const char *stage, Shader *shader, const Constants &constants);
   void write();
 
+  // The float constants a draw with a shader is logged with.
+  static constexpr uint32_t kLoggedConstants = 8;
   static constexpr uint32_t kFramesPerFile = 60;
 
   std::string folder_;
@@ -42,6 +48,7 @@ private:
   uint32_t frame_ = 1;
   uint32_t first_frame_ = 1;
   uint32_t image_ = 0;
+  std::set<uint64_t> shaders_;
 };
 
 } // namespace dxmt
