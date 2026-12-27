@@ -31,6 +31,7 @@ d3d9_core_src = [
   'd3d9_shader_bytecode.cpp',
   'd3d9_shader_msl.cpp',
   'd3d9_display.cpp',
+  'd3d9_frame_pacer.cpp',
   'd3d9_legacy_bridge.cpp',
   'd3d9_trace.cpp',
   'd3d9_call_log.cpp',

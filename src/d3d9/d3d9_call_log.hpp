@@ -31,6 +31,7 @@ public:
   void clear(const D3D9DrawTargets &targets, const std::vector<RECT> &rects, DWORD flags, D3DCOLOR color);
   void copy(const char *method, MTLD3D9Surface *src, const RECT &from, MTLD3D9Surface *dst, const RECT &to);
   void upload(const D3D9Image &image, uint32_t sub, const D3DBOX &box, const uint8_t *rows, uint32_t pitch);
+  void swapChain(const D3DPRESENT_PARAMETERS &params, UINT display_refresh);
   void present();
 
 private:

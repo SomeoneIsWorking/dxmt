@@ -132,7 +132,7 @@ MTLDDraw::presentPrimary() {
     pp.BackBufferFormat = D3DFMT_X8R8G8B8;
     pp.BackBufferCount = 1;
     pp.hDeviceWindow = window;
-    chain = new MTLD3D9SwapChain(device_.ptr(), window, pp);
+    chain = new MTLD3D9SwapChain(device_.ptr(), window, pp, D3D9Pacing::None);
     present_chain_ = chain;
     if (!chain->initialize()) {
       ERR("ddraw: can't present into window ", window);

@@ -5,10 +5,13 @@
 
 namespace dxmt {
 
-MTLD3D9SwapChain::MTLD3D9SwapChain(MTLD3D9Device *device, HWND hwnd, const D3DPRESENT_PARAMETERS &params) :
+MTLD3D9SwapChain::MTLD3D9SwapChain(
+    MTLD3D9Device *device, HWND hwnd, const D3DPRESENT_PARAMETERS &params, D3D9Pacing pacing
+) :
     MTLD3D9DeviceChild(device),
     hwnd_(hwnd),
-    params_(params) {}
+    params_(params),
+    pacing_(pacing) {}
 
 MTLD3D9SwapChain::~MTLD3D9SwapChain() {
   if (native_view_) {
@@ -47,7 +50,14 @@ MTLD3D9SwapChain::initialize() {
     return false;
   }
 
+  D3DDISPLAYMODEEX mode = {};
+  D3D9CurrentDisplayMode(mode);
+  if (pacing_ == D3D9Pacing::Display)
+    pacer_.configure(params_.PresentationInterval, mode.RefreshRate);
+  device_->callLog().swapChain(params_, mode.RefreshRate);
+
   presenter_ = Rc(new Presenter(device_->mtlDevice(), layer_weak_, device_->queue().cmd_library, 1.0f, 1));
+  presenter_->changeDisplaySync(pacer_.active());
   // a Metal layer holds only 8-bit-per-channel and wider formats; the presenter's shader draws a 16-bit
   // back buffer into it
   presenter_->changeLayerProperties(
@@ -120,6 +130,10 @@ MTLD3D9SwapChain::Present(
     {
       D3D9Trace::Step step(device_->trace(), "present", "frame latency wait");
       queue.PresentBoundary();
+    }
+    {
+      D3D9Trace::Step step(device_->trace(), "present", "frame pacing wait");
+      pacer_.wait();
     }
     present_count_++;
     return D3D_OK;

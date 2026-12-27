@@ -34,6 +34,10 @@ public:
       WMTPixelFormat format, WMTColorSpace colorspace, double width, double height, uint8_t sample_count
   );
 
+  // Whether drawables reach the glass only at the display's refreshes; takes effect with the next
+  // change of the layer's properties.
+  void changeDisplaySync(bool sync);
+
   bool changeLayerColorSpace(WMTColorSpace colorspace);
 
   void changeHDRMetadata(const WMTHDRMetadata *metadata);

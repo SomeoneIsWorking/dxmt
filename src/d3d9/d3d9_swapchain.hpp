@@ -2,11 +2,17 @@
 
 #include "com/com_pointer.hpp"
 #include "d3d9_device_child.hpp"
+#include "d3d9_frame_pacer.hpp"
 #include "d3d9_surface.hpp"
 #include "dxmt_presenter.hpp"
 #include <memory>
 
 namespace dxmt {
+
+enum class D3D9Pacing {
+  Display, // Present waits for the display's refresh
+  None,    // Present returns at once: DirectDraw shows the primary after every change to it
+};
 
 /*
  * The implicit swap chain: one back buffer, windowed, presented through
@@ -16,7 +22,9 @@ namespace dxmt {
  */
 class MTLD3D9SwapChain final : public MTLD3D9DeviceChild<IDirect3DSwapChain9Ex>, public D3D9SurfaceContainer {
 public:
-  MTLD3D9SwapChain(MTLD3D9Device *device, HWND hwnd, const D3DPRESENT_PARAMETERS &params);
+  MTLD3D9SwapChain(
+      MTLD3D9Device *device, HWND hwnd, const D3DPRESENT_PARAMETERS &params, D3D9Pacing pacing = D3D9Pacing::Display
+  );
   ~MTLD3D9SwapChain();
 
   /* creates the Metal view and the back buffer; false on failure */
@@ -74,6 +82,8 @@ private:
   Rc<Presenter> presenter_;
   std::unique_ptr<MTLD3D9Surface> backbuffer_;
   Rc<D3D9Image> front_; // what was presented last, copied from the back buffer
+  D3D9Pacing pacing_;
+  D3D9FramePacer pacer_;
   UINT present_count_ = 0;
 };
 

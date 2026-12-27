@@ -226,6 +226,17 @@ D3D9CallLog::upload(const D3D9Image &image, uint32_t sub, const D3DBOX &box, con
 }
 
 void
+D3D9CallLog::swapChain(const D3DPRESENT_PARAMETERS &params, UINT display_refresh) {
+  if (!on())
+    return;
+  Append(
+      text_, "swapchain %ux%u:f%u buffers=%u effect=%u windowed=%d refresh=%u interval=%x display=%uHz\n", params.BackBufferWidth,
+      params.BackBufferHeight, unsigned(params.BackBufferFormat), params.BackBufferCount, unsigned(params.SwapEffect),
+      params.Windowed, params.FullScreen_RefreshRateInHz, params.PresentationInterval, display_refresh
+  );
+}
+
+void
 D3D9CallLog::present() {
   if (!on())
     return;

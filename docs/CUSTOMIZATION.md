@@ -12,3 +12,5 @@ Set environment variable `DXMT_METALFX_SPATIAL_SWAPCHAIN=1` to enable MetalFX sp
 ### Metal Frame Pacing
 
 `d3d11.preferredMaxFrameRate` can be set to enforce the application's frame pacing being controled by Metal. The value must be a factor of your display's refresh rate. (e.g. 15/30/40/60/120 is valid for a 120hz display).
+
+Direct3D 9 games are held to the display's refresh rate, whatever presentation interval they ask for. `d3d9.paceFrames=False` lets a game that asks not to wait (`D3DPRESENT_INTERVAL_IMMEDIATE`) run as fast as it can.

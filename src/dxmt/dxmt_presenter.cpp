@@ -54,6 +54,11 @@ Presenter::changeLayerProperties(
   return should_invalidated;
 }
 
+void
+Presenter::changeDisplaySync(bool sync) {
+  layer_props_.display_sync_enabled = sync;
+}
+
 bool
 Presenter::changeLayerColorSpace(WMTColorSpace colorspace) {
   bool should_invalidated = colorspace_ != colorspace;
