@@ -9,7 +9,8 @@
  *          sampling it, a volume filled by UpdateTexture from system memory
  *   row 1: vs_3_0 texldl colour from a vertex texture, a vertex texture (R32F) scaling the quad
  *   row 2: D3DSAMP_SRGBTEXTURE read, D3DRS_SRGBWRITEENABLE write, both together
- *   row 3: shader vertex stage into fixed-function stage 0 with TEXCOORDINDEX 1: stage 0 reads oT0
+ *   row 3: shader vertex stage into fixed-function stage 0 with TEXCOORDINDEX 1: stage 0 reads oT0;
+ *          a layout whose second stream has no buffer, which reads as zeros
  *
  * A dynamic L8, A8L8 and A4L4 texture, which only the GPU holds until the first lock, is also locked
  * without D3DLOCK_DISCARD, then read back after UpdateTexture filled it.
@@ -243,6 +244,51 @@ static const char ps_volume[] = "ps_2_0\n"
                                 "texld r0, t0, s0\n"
                                 "mov oC0, r0\n";
 
+/* A quad over tile (tx, ty) from a vertex buffer, with a layout whose colour comes from stream 1, left
+   without a buffer: c0 plus that colour. */
+static void
+draw_tile_empty_stream(int tx, int ty) {
+  static const D3DVERTEXELEMENT9 elements[] = {
+      {0, 0, D3DDECLTYPE_FLOAT4, 0, D3DDECLUSAGE_POSITION, 0},
+      {1, 4, D3DDECLTYPE_D3DCOLOR, 0, D3DDECLUSAGE_COLOR, 0},
+      D3DDECL_END(),
+  };
+  static const float corners[4][4] = {{-1, 1, 0.5f, 1}, {1, 1, 0.5f, 1}, {-1, -1, 0.5f, 1}, {1, -1, 0.5f, 1}};
+  const float green[4] = {0, 1, 0, 0};
+  D3DVIEWPORT9 vp = {tx * TILE, ty * TILE, TILE, TILE, 0.0f, 1.0f};
+  IDirect3DVertexDeclaration9 *layout = NULL;
+  IDirect3DVertexBuffer9 *buffer = NULL;
+  void *data;
+  if (!check(IDirect3DDevice9_CreateVertexDeclaration(device, elements, &layout), "CreateVertexDeclaration (2 streams)") ||
+      !check(IDirect3DDevice9_CreateVertexBuffer(device, sizeof(corners), 0, 0, D3DPOOL_MANAGED, &buffer, NULL),
+             "CreateVertexBuffer") ||
+      !check(IDirect3DVertexBuffer9_Lock(buffer, 0, 0, &data, 0), "Lock"))
+    goto done;
+  memcpy(data, corners, sizeof(corners));
+  IDirect3DVertexBuffer9_Unlock(buffer);
+  use_shaders(vertex_shader("vs_3_0\n"
+                            "dcl_position v0\n"
+                            "dcl_color v1\n"
+                            "dcl_position o0\n"
+                            "dcl_color o1\n"
+                            "mov o0, v0\n"
+                            "add o1, c0, v1\n"),
+              pixel_shader("ps_3_0\n"
+                           "dcl_color v0\n"
+                           "mov oC0, v0\n"));
+  IDirect3DDevice9_SetVertexShaderConstantF(device, 0, green, 1);
+  IDirect3DDevice9_SetViewport(device, &vp);
+  IDirect3DDevice9_SetVertexDeclaration(device, layout);
+  IDirect3DDevice9_SetStreamSource(device, 0, buffer, 0, sizeof(corners[0]));
+  check(IDirect3DDevice9_DrawPrimitive(device, D3DPT_TRIANGLESTRIP, 0, 2), "DrawPrimitive (empty stream)");
+  IDirect3DDevice9_SetStreamSource(device, 0, NULL, 0, 0);
+done:
+  if (buffer)
+    IDirect3DVertexBuffer9_Release(buffer);
+  if (layout)
+    IDirect3DVertexDeclaration9_Release(layout);
+}
+
 static void
 set_slice(float w) {
   const float c1[4] = {0, 0, w, 1};
@@ -458,6 +504,8 @@ main(void) {
   draw_tile_tl(1, 2, 0xff373737);
   IDirect3DDevice9_SetRenderState(device, D3DRS_SRGBWRITEENABLE, FALSE);
 
+  draw_tile_empty_stream(1, 3);
+
   /* (0,3) a shader vertex stage writes oT0 at red and oT1 at green; stage 0 with TEXCOORDINDEX 1
      still reads oT0, as D3D9 defines it for vertex shaders */
   use_shaders(vertex_shader("vs_2_0\n"
@@ -500,6 +548,7 @@ main(void) {
         {"srgb write", TILE + 32, 2 * TILE + 32, 0x808080, 2},
         {"srgb read+write", 2 * TILE + 32, 2 * TILE + 32, 0x808080, 2},
         {"vs into ff tci 1", 32, 3 * TILE + 32, 0xff0000, 0},
+        {"empty stream", TILE + 32, 3 * TILE + 32, 0x00ff00, 0},
     };
     for (i = 0; i < sizeof(expects) / sizeof(expects[0]); i++) {
       const struct expect *e = &expects[i];

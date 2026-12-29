@@ -103,6 +103,24 @@ AppendVertices(std::string &text, const D3D9State &state, const D3D9DrawCall &ca
   }
 }
 
+// Each stream the layout reads: its stride and frequency, or that it has no buffer.
+void
+AppendStreams(std::string &text, const D3D9State &state) {
+  if (!state.declaration.ptr())
+    return;
+  uint32_t seen = 0;
+  for (auto &e : state.declaration->elements()) {
+    if (e.Stream >= kD3D9StreamCount || (seen & (1u << e.Stream)))
+      continue;
+    seen |= 1u << e.Stream;
+    auto &stream = state.streams[e.Stream];
+    if (stream.buffer)
+      Append(text, " stream%u=%u*%x", e.Stream, stream.stride, stream.frequency);
+    else
+      Append(text, " stream%u=none", e.Stream);
+  }
+}
+
 bool
 WriteFileAt(const std::string &path, const void *data, size_t size) {
   HANDLE file =
@@ -155,6 +173,7 @@ D3D9CallLog::draw(const D3D9State &state, const D3D9DrawTargets &targets, const 
   if (rs[D3DRS_SCISSORTESTENABLE])
     AppendRect(text_, "scissor", state.scissor);
   Append(text_, " fvf=%lx", state.fvf);
+  AppendStreams(text_, state);
   shader("vs", state.vertex_shader.ptr(), state.vs_constants);
   shader("ps", state.pixel_shader.ptr(), state.ps_constants);
   if (FAILED(hr))

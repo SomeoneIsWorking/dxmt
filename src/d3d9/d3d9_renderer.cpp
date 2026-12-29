@@ -753,21 +753,39 @@ D3D9Renderer::draw(const D3D9State &state, const D3D9DrawTargets &targets, const
     vertex_bindings[0].length = bytes;
     used_streams = 1;
     constants.strides[0] = call.up_stride;
-  } else {
-    for (auto &e : decl->elements()) {
-      uint32_t s = e.Stream;
-      if (s >= kD3D9StreamCount || (used_streams & (1u << s)))
-        continue;
-      auto &source = state.streams[s];
-      if (!source.buffer)
-        return D3DERR_INVALIDCALL;
+  }
+  // A stream of the layout with no buffer set reads as zeros, one vertex of them for all.
+  uint32_t empty_streams = 0;
+  uint32_t empty_bytes = 0;
+  for (auto &e : decl->elements()) {
+    uint32_t s = e.Stream;
+    if (s >= kD3D9StreamCount)
+      continue;
+    auto &source = state.streams[s];
+    if (!(used_streams & (1u << s)) && source.buffer) {
       auto &binding = vertex_bindings[s];
       binding.buffer = source.buffer->buffer();
       binding.offset = source.offset;
       binding.length = source.buffer->desc().Size - std::min(source.offset, source.buffer->desc().Size);
       source.buffer->markUsed(seq);
       used_streams |= 1u << s;
+    } else if (!(used_streams & (1u << s))) {
+      empty_streams |= 1u << s;
+      empty_bytes = std::max(empty_bytes, e.Offset + D3D9DeclTypeSize(e.Type));
     }
+  }
+  if (empty_streams) {
+    std::vector<uint8_t> zeros(empty_bytes);
+    auto [buffer, offset] = stream.stage(zeros.data(), empty_bytes, 16);
+    for (uint32_t s = 0; s < kD3D9StreamCount; s++) {
+      if (!(empty_streams & (1u << s)))
+        continue;
+      vertex_bindings[s].staging = buffer;
+      vertex_bindings[s].offset = offset;
+      vertex_bindings[s].length = empty_bytes;
+      constants.strides[s] = 0;
+    }
+    used_streams |= empty_streams;
   }
   auto [vertex_constants_buffer, vertex_constants_offset] = stageVertexConstants(state, constants, vs != nullptr);
   auto [fragment_constants_buffer, fragment_constants_offset] = stageFragmentConstants(state, constants, ps != nullptr);
