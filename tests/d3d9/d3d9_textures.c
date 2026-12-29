@@ -11,6 +11,9 @@
  *   row 2: D3DSAMP_SRGBTEXTURE read, D3DRS_SRGBWRITEENABLE write, both together
  *   row 3: shader vertex stage into fixed-function stage 0 with TEXCOORDINDEX 1: stage 0 reads oT0
  *
+ * A dynamic L8, A8L8 and A4L4 texture, which only the GPU holds until the first lock, is also locked
+ * without D3DLOCK_DISCARD, then read back after UpdateTexture filled it.
+ *
  * Build and run like d3d9_triangle.c:
  *   x86_64-w64-mingw32-gcc -O1 -o d3d9_textures64.exe d3d9_textures.c -ld3d9 -lgdi32
  *
@@ -165,6 +168,46 @@ bind_sampler(DWORD sampler, void *texture) {
   IDirect3DDevice9_SetSamplerState(device, sampler, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
 }
 
+
+/* The texels of a 4x2 `format` texture filled by UpdateTexture must come back from a plain lock. */
+static int
+luminance_lock(D3DFORMAT format, unsigned texel_bytes, const char *name) {
+  IDirect3DTexture9 *gpu = NULL, *sys = NULL;
+  D3DLOCKED_RECT locked;
+  unsigned x, y, row = 4 * texel_bytes;
+  int ok = 0;
+
+  if (!check(IDirect3DDevice9_CreateTexture(device, 4, 2, 1, D3DUSAGE_DYNAMIC, format, D3DPOOL_DEFAULT, &gpu, NULL),
+             "CreateTexture (dynamic luminance)") ||
+      !check(IDirect3DDevice9_CreateTexture(device, 4, 2, 1, 0, format, D3DPOOL_SYSTEMMEM, &sys, NULL),
+             "CreateTexture (luminance in system memory)"))
+    goto done;
+  if (!check(IDirect3DTexture9_LockRect(gpu, 0, &locked, NULL, 0), "LockRect (dynamic luminance)"))
+    goto done;
+  IDirect3DTexture9_UnlockRect(gpu, 0);
+  if (!check(IDirect3DTexture9_LockRect(sys, 0, &locked, NULL, 0), "LockRect (luminance in system memory)"))
+    goto done;
+  for (y = 0; y < 2; y++)
+    for (x = 0; x < row; x++)
+      ((BYTE *)locked.pBits)[y * locked.Pitch + x] = (BYTE)(0x1b + 0x25 * (y * row + x));
+  IDirect3DTexture9_UnlockRect(sys, 0);
+  if (!check(IDirect3DDevice9_UpdateTexture(device, (IDirect3DBaseTexture9 *)sys, (IDirect3DBaseTexture9 *)gpu),
+             "UpdateTexture (luminance)") ||
+      !check(IDirect3DTexture9_LockRect(gpu, 0, &locked, NULL, D3DLOCK_READONLY), "LockRect (luminance read)"))
+    goto done;
+  ok = 1;
+  for (y = 0; y < 2; y++)
+    for (x = 0; x < row; x++)
+      ok = ok && ((BYTE *)locked.pBits)[y * locked.Pitch + x] == (BYTE)(0x1b + 0x25 * (y * row + x));
+  IDirect3DTexture9_UnlockRect(gpu, 0);
+  printf("%s read back: %s\n", name, ok ? "ok" : "MISMATCH");
+done:
+  if (gpu)
+    IDirect3DTexture9_Release(gpu);
+  if (sys)
+    IDirect3DTexture9_Release(sys);
+  return ok;
+}
 
 /* A 2x2xdepth A8R8G8B8 volume in `pool`, filled through LockBox with texels[z][y][x]. */
 static IDirect3DVolumeTexture9 *
@@ -471,6 +514,9 @@ main(void) {
   } else {
     ok = 0;
   }
+  ok = luminance_lock(D3DFMT_L8, 1, "L8") && ok;
+  ok = luminance_lock(D3DFMT_A8L8, 2, "A8L8") && ok;
+  ok = luminance_lock(D3DFMT_A4L4, 1, "A4L4") && ok;
   /* a few presents, so the frame probe sees the grid more than once */
   for (i = 0; i < 3; i++) {
     check(IDirect3DDevice9_Present(device, NULL, NULL, NULL, NULL), "Present");

@@ -49,4 +49,13 @@ void D3D9ConvertRows(
     uint32_t width, uint32_t rows, const PALETTEENTRY *palette
 );
 
+// Whether texels in the Metal layout can be turned back: not depth, nor P8, whose palette may
+// have changed since.
+bool D3D9CanReadBack(const D3D9Format &format);
+// The way back of D3D9ConvertRows, for a format D3D9CanReadBack accepts.
+void D3D9ConvertRowsBack(
+    const D3D9Format &format, const uint8_t *src, uint32_t src_pitch, uint8_t *dst, uint32_t dst_pitch,
+    uint32_t width, uint32_t rows
+);
+
 } // namespace dxmt

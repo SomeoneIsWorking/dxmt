@@ -178,9 +178,7 @@ D3D9Image::byteOffset(uint32_t row_pitch, uint32_t slice_pitch, const D3DBOX &bo
 
 HRESULT
 D3D9Image::readRect(uint32_t index, const RECT &rect, uint32_t z, uint8_t *dst, uint32_t dst_pitch) {
-  bool same_layout = format_.upload == D3D9Upload::Copy || format_.upload == D3D9Upload::AlphaOne32 ||
-                     format_.upload == D3D9Upload::AlphaOne1555 || format_.upload == D3D9Upload::AlphaOne4444;
-  if (!same_layout || format_.depth) {
+  if (!D3D9CanReadBack(format_)) {
     ERR("d3d9: reading back a ", desc_.format, " image isn't handled");
     return D3DERR_INVALIDCALL;
   }
@@ -190,8 +188,7 @@ D3D9Image::readRect(uint32_t index, const RECT &rect, uint32_t z, uint8_t *dst, 
   return device_->stream().readTexture(
       texture_, level(index), face(index), rect.left, rect.top, z, w, h, row_bytes, rows,
       [&](const uint8_t *data, uint32_t bytes_per_row) {
-        for (uint32_t y = 0; y < rows; y++)
-          std::memcpy(dst + size_t(y) * dst_pitch, data + size_t(y) * bytes_per_row, row_bytes);
+        D3D9ConvertRowsBack(format_, data, bytes_per_row, dst, dst_pitch, w, rows);
       }
   );
 }

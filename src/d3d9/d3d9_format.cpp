@@ -162,6 +162,44 @@ D3D9ConvertRows(
   }
 }
 
+bool
+D3D9CanReadBack(const D3D9Format &format) {
+  return !format.depth && format.upload != D3D9Upload::P8;
+}
+
+void
+D3D9ConvertRowsBack(
+    const D3D9Format &format, const uint8_t *src, uint32_t src_pitch, uint8_t *dst, uint32_t dst_pitch,
+    uint32_t width, uint32_t rows
+) {
+  for (uint32_t y = 0; y < rows; y++, src += src_pitch, dst += dst_pitch) {
+    switch (format.upload) {
+    case D3D9Upload::Copy:
+    case D3D9Upload::AlphaOne32:
+    case D3D9Upload::AlphaOne1555:
+    case D3D9Upload::AlphaOne4444:
+      std::memcpy(dst, src, D3D9MetalRowBytes(format, width));
+      break;
+    case D3D9Upload::L8:
+      for (uint32_t x = 0; x < width; x++)
+        dst[x] = src[x * 4 + 2];
+      break;
+    case D3D9Upload::A8L8:
+      for (uint32_t x = 0; x < width; x++) {
+        dst[x * 2 + 0] = src[x * 4 + 2];
+        dst[x * 2 + 1] = src[x * 4 + 3];
+      }
+      break;
+    case D3D9Upload::A4L4:
+      for (uint32_t x = 0; x < width; x++)
+        dst[x] = uint8_t((src[x * 4 + 3] & 0xf0) | src[x * 4 + 2] >> 4);
+      break;
+    case D3D9Upload::P8:
+      break;
+    }
+  }
+}
+
 WMTPixelFormat
 D3D9SrgbPixelFormat(WMTPixelFormat format) {
   switch (format) {
